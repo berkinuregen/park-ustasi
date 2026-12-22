@@ -27,8 +27,8 @@ body.touch .keys { display: none; }
 #hud .row { display: flex; gap: 14px; justify-content: center; font-size: 14px; opacity: .9; }
 #hits b { color: #ff5a5f; margin: 0 1px; } #hits b.gone { color: #ffffff33; }
 #time { font-variant-numeric: tabular-nums; }
-#hint { position: fixed; bottom: 170px; left: 50%; transform: translateX(-50%); background: #000000a8; padding: 10px 16px; border-radius: 12px; font-size: 15px; max-width: min(92vw, 520px); text-align: center; opacity: 0; pointer-events: none; }
-#hint.fade { animation: hint 4.5s ease forwards; }
+#hint { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); background: #000000a8; padding: 10px 16px; border-radius: 12px; font-size: 15px; max-width: min(92vw, 520px); text-align: center; opacity: 0; pointer-events: none; }
+#hint.fade { animation: hint 3.5s ease forwards; }
 @keyframes hint { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 
 .card { background: #00000088; }
@@ -46,5 +46,6 @@ body.touch .keys { display: none; }
 .pad.on { background: #ffffff66; transform: scale(.95); }
 .pad.gas { background: #38c17255; border-color: #38c172; }
 .pad.rev { background: #ff5a5f44; border-color: #ff5a5f; font-size: 28px; }
-body:not(.touch) #hint { bottom: 40px; }
+
 body:not(.touch) #controls { display: none !important; }
+.ver a { color: inherit; }

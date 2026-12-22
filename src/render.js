@@ -44,8 +44,20 @@ function target(ctx, s, t, progress) {
   });
 }
 
+// Araç görselleri: MinZinn "Pixel Vehicles" (CC BY 4.0), tek atlas
+import SPR from './sprites.json';
+const atlas = new Image(); let atlasReady = false;
+atlas.onload = () => { atlasReady = true; }; atlas.src = 'sprites/cars.png';
+const PARKED = Object.keys(SPR).filter(k => k !== 'player');
+function spriteFor(b, player) {
+  if (player) return SPR.player;
+  if (!b._spr) { const h = Math.abs(Math.round(b.x * 31 + b.y * 17)); b._spr = SPR[PARKED[h % PARKED.length]]; }
+  return b._spr;
+}
+
 export function drawCar(ctx, b, color, opts = {}) {
-  const { steer = 0, brake = false, reverse = false, player = false } = opts;
+  const { steer = 0, brake = false, reverse = false, player = false, hurt = false } = opts;
+  if (atlasReady) return drawSpriteCar(ctx, b, opts);
   withBox(ctx, b, (w, h) => {
     // gölge
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(ctx, -w / 2 + 3, -h / 2 + 5, w, h, 10); ctx.fill();
@@ -129,7 +141,7 @@ export function drawScene(ctx, level, state, view, t) {
   for (const m of state.skids) { ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, 7); ctx.fill(); }
   for (const o of level.obstacles) if (o.type !== 'sidewalk') obstacle(ctx, o);
   const c = state.car;
-  drawCar(ctx, carBox(c), state.flash > 0 ? '#ffb4a8' : '#e63946', { steer: c.steer, brake: state.braking, reverse: c.v < -1, player: true });
+  drawCar(ctx, carBox(c), state.flash > 0 ? '#ffb4a8' : '#e63946', { steer: c.steer, brake: state.braking, reverse: c.v < -1, player: true, hurt: state.flash > 0 });
   // dünya kenarı
   ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, level.w, level.h);
   if (state.hint) { ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([6, 8]); ctx.beginPath(); state.hint.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); ctx.setLineDash([]); }
@@ -138,3 +150,19 @@ export function drawScene(ctx, level, state, view, t) {
 }
 
 export { corners };
+
+function drawSpriteCar(ctx, b, { brake = false, reverse = false, player = false, hurt = false } = {}) {
+  const [sx, sy, sw, sh] = spriteFor(b, player);
+  const k = b.h / sh, dw = sw * k, dh = b.h;
+  withBox(ctx, b, (w, h) => {
+    if (player) { ctx.fillStyle = 'rgba(255,240,180,0.16)'; ctx.beginPath(); ctx.moveTo(-w / 2 + 6, -h / 2); ctx.lineTo(-w / 2 - 14, -h / 2 - 60); ctx.lineTo(w / 2 + 14, -h / 2 - 60); ctx.lineTo(w / 2 - 6, -h / 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(ctx, -w / 2 + 3, -h / 2 + 6, w, h, 8); ctx.fill();
+    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(atlas, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+    ctx.imageSmoothingEnabled = sm;
+    if (hurt) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,80,60,0.35)'; rr(ctx, -w / 2, -h / 2, w, h, 8); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+    if (brake) { ctx.fillStyle = 'rgba(255,40,30,0.9)'; ctx.fillRect(-w / 2 + 4, h / 2 - 5, 8, 4); ctx.fillRect(w / 2 - 12, h / 2 - 5, 8, 4);
+      ctx.fillStyle = 'rgba(255,60,48,0.22)'; ctx.beginPath(); ctx.ellipse(0, h / 2 + 8, w * 0.7, 12, 0, 0, 7); ctx.fill(); }
+    if (reverse) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-w / 2 + 13, h / 2 - 4, 5, 3); ctx.fillRect(w / 2 - 18, h / 2 - 4, 5, 3); }
+  });
+}
