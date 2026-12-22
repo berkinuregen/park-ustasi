@@ -35,6 +35,6 @@ describe('bölüm üretici', () => {
   it('her mekân türü ilk geldiğinde kolay', () => {
     const seen = new Set();
     for (let n = FIRST; n <= 200; n++) { const a = archOf(n); if (!seen.has(a)) { seen.add(a); expect(generate(n).dl, a).toBeLessThan(0.07); } }
-    expect(seen.size).toBe(7);
+    expect(seen.size).toBe(12);
   });
 });
