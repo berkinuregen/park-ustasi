@@ -32,7 +32,7 @@ function L(n, name, hint, par, start, spot, parts) {
 }
 
 export const LEVELS = [
-  L(1, 'İlk Park', 'Düz ilerle ve yeşil alana gir. Durunca park sayılır.', 12,
+  L(1, 'İlk Park', 'Düz ilerle ve yeşil alana gir. Direksiyon bırakınca yerinde kalır; ters yöne çevirince ortada durur.', 12,
     { x: 360, y: 1060, a: 0 }, { ...box(360, 220), dir: 'any' },
     [row([200, 280, 360, 440, 520], 220, 0, 360, [1, 4]), { obstacles: [walk(360, 70, 720, 140)] }]),
 
