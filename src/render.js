@@ -1,168 +1,278 @@
-// Kuşbakışı çizim. Tüm şekiller kodla çiziliyor (dış görsel yok).
-import { CAR, carBox } from './car.js';
-import { corners } from './geom.js';
-
-let asphalt = null;
-function asphaltPattern(ctx) {
-  if (asphalt) return asphalt;
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#3d4147'; g.fillRect(0, 0, 256, 256);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 2600; i++) { const v = 50 + rnd() * 40 | 0; g.fillStyle = `rgba(${v},${v + 3},${v + 8},${0.25 + rnd() * 0.35})`; g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2); }
-  for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(0,0,0,0.06)'; g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, 20 + rnd() * 40, 10 + rnd() * 30, rnd() * 3, 0, 7); g.fill(); }
-  asphalt = ctx.createPattern(c, 'repeat');
-  return asphalt;
-}
-
-function withBox(ctx, b, fn) { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a); fn(b.w, b.h); ctx.restore(); }
-
-function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-
-function spotLines(ctx, b, color = 'rgba(255,255,255,0.85)') {
-  withBox(ctx, b, (w, h) => {
-    ctx.strokeStyle = color; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(-w / 2, h / 2); ctx.moveTo(w / 2, -h / 2); ctx.lineTo(w / 2, h / 2); ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(w / 2, -h / 2); ctx.stroke();
-  });
-}
-
-function target(ctx, s, t, progress) {
-  withBox(ctx, s, (w, h) => {
-    const pulse = 0.55 + 0.25 * Math.sin(t * 4);
-    ctx.fillStyle = `rgba(60, 220, 120, ${0.18 + 0.12 * pulse + progress * 0.35})`;
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t * 20;
-    ctx.strokeStyle = progress > 0 ? '#ffffff' : '#5cf08f'; ctx.lineWidth = 4; ctx.strokeRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4);
-    ctx.setLineDash([]);
-    // yön oku: forward = park yeri yönü, reverse = ters
-    ctx.save(); if (s.dir === 'reverse') ctx.rotate(Math.PI);
-    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = 'bold 30px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (s.dir === 'forward' || s.dir === 'reverse') { ctx.beginPath(); ctx.moveTo(0, -h / 2 + 12); ctx.lineTo(12, -h / 2 + 30); ctx.lineTo(-12, -h / 2 + 30); ctx.fill(); }
-    ctx.restore();
-    ctx.save(); ctx.rotate(-s.a); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = 'bold 30px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('P', 0, 2); ctx.restore();
-    if (progress > 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-w / 2 + 6, h / 2 - 12, (w - 12) * progress, 6); }
-  });
-}
-
-// Araç görselleri: MinZinn "Pixel Vehicles" (CC BY 4.0), tek atlas
+// Pixel art çizim. Dünya düşük çözünürlüklü bir tuvale çizilir (1 sanat pikseli = PX dünya birimi),
+// sonra ekrana yumuşatmasız büyütülür. Sabit sahne (zemin, çizgiler, engeller, park etmiş arabalar)
+// bölüm başına bir kez pixel pixel üretilir; her karede yalnızca hedef, oyuncu ve efektler çizilir.
+// Araç görselleri: MinZinn "Pixel Vehicles" (CC BY 4.0).
 import SPR from './sprites.json';
-const atlas = new Image(); let atlasReady = false;
-atlas.onload = () => { atlasReady = true; }; atlas.src = 'sprites/cars.png';
-const PARKED = Object.keys(SPR).filter(k => k !== 'player');
-function spriteFor(b, player) {
-  if (player) return SPR.player;
-  if (!b._spr) { const h = Math.abs(Math.round(b.x * 31 + b.y * 17)); b._spr = SPR[PARKED[h % PARKED.length]]; }
-  return b._spr;
-}
+import { toLocal, corners } from './geom.js';
+import { carBox } from './car.js';
 
-export function drawCar(ctx, b, color, opts = {}) {
-  const { steer = 0, brake = false, reverse = false, player = false, hurt = false } = opts;
-  if (atlasReady) return drawSpriteCar(ctx, b, opts);
-  withBox(ctx, b, (w, h) => {
-    // gölge
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(ctx, -w / 2 + 3, -h / 2 + 5, w, h, 10); ctx.fill();
-    // tekerlekler
-    ctx.fillStyle = '#16181b';
-    for (const [x, y, s] of [[-w / 2 - 1, -h / 2 + 18, steer], [w / 2 + 1, -h / 2 + 18, steer], [-w / 2 - 1, h / 2 - 18, 0], [w / 2 + 1, h / 2 - 18, 0]]) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(s); ctx.fillRect(-4, -9, 8, 18); ctx.restore();
-    }
-    // gövde
-    const grad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
-    grad.addColorStop(0, shade(color, -0.25)); grad.addColorStop(0.5, color); grad.addColorStop(1, shade(color, -0.25));
-    ctx.fillStyle = grad; rr(ctx, -w / 2, -h / 2, w, h, 11); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
-    if (player) { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(-7, -h / 2 + 2, 5, h - 4); ctx.fillRect(2, -h / 2 + 2, 5, h - 4); }
-    // ön cam, tavan, arka cam
-    ctx.fillStyle = '#9fd3ee'; rr(ctx, -w / 2 + 6, -h / 2 + 20, w - 12, 15, 4); ctx.fill();
-    ctx.fillStyle = shade(color, -0.12); rr(ctx, -w / 2 + 6, -h / 2 + 35, w - 12, 30, 4); ctx.fill();
-    if (player) { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(-7, -h / 2 + 35, 5, 30); ctx.fillRect(2, -h / 2 + 35, 5, 30); }
-    ctx.fillStyle = '#7fb6d1'; rr(ctx, -w / 2 + 7, h / 2 - 20, w - 14, 10, 3); ctx.fill();
-    // farlar ve stoplar
-    ctx.fillStyle = '#fff6c2'; rr(ctx, -w / 2 + 3, -h / 2 + 1, 10, 5, 2); ctx.fill(); rr(ctx, w / 2 - 13, -h / 2 + 1, 10, 5, 2); ctx.fill();
-    ctx.fillStyle = brake ? '#ff3b30' : '#a32020'; rr(ctx, -w / 2 + 3, h / 2 - 5, 10, 4, 2); ctx.fill(); rr(ctx, w / 2 - 13, h / 2 - 5, 10, 4, 2); ctx.fill();
-    if (brake) { ctx.fillStyle = 'rgba(255,60,48,0.25)'; ctx.beginPath(); ctx.ellipse(0, h / 2 + 8, w * 0.7, 12, 0, 0, 7); ctx.fill(); }
-    if (reverse) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-4, h / 2 - 5, 8, 4); }
-    if (player) { ctx.fillStyle = 'rgba(255,240,180,0.18)'; ctx.beginPath(); ctx.moveTo(-w / 2 + 6, -h / 2); ctx.lineTo(-w / 2 - 14, -h / 2 - 60); ctx.lineTo(w / 2 + 14, -h / 2 - 60); ctx.lineTo(w / 2 - 6, -h / 2); ctx.fill(); }
-  });
-}
+export const PX = 4 / 3;
 
-function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  const t = f < 0 ? 0 : 255, p = Math.abs(f);
-  r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
-  return `rgb(${r},${g},${b})`;
-}
+// ---------- palet
+const C = {
+  asphalt: ['#3a3f47', '#363a42', '#40454e', '#33373e'], crack: '#2a2d33', oil: '#2f3239',
+  line: '#ece8dc', lineWorn: '#b9b6ad',
+  walk: '#c3beb2', walkLight: '#d6d1c5', grout: '#a6a094', curb: '#e9e4d7', curbShade: '#8c877c',
+  grass: ['#4f8a3a', '#57943f', '#467f33'], grassDot: '#6aa84a', flower: ['#f2d14b', '#f08bb0', '#ffffff'],
+  potHi: '#d2ccbe', potLo: '#8b8577',
+  bushOut: '#244f20', bush: '#3f7d2f', bushMid: '#55993f', bushHi: '#8bcf5d', bushShadow: '#2c5e25',
+  wall: '#8d9096', wallHi: '#a9acb1', wallLo: '#6c6f74', wallOut: '#34363a', hazY: '#f0be28', hazK: '#2a2a2a',
+  coneOut: '#5a2300', cone: '#ff7a1a', coneLit: '#ff9a4a', coneDark: '#c95500', coneWhite: '#fff4e6', coneShadow: '#24272c',
+  border: '#15181c', target: '#3ddc84', targetLine: '#b6ffd2',
+};
 
-function obstacle(ctx, o) {
-  if (o.type === 'cone') {
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(o.x + 2, o.y + 3, o.r, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.55, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#c95500'; ctx.beginPath(); ctx.arc(o.x, o.y, 2.5, 0, 7); ctx.fill();
-    return;
+// ---------- yardımcılar
+function hash(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+const rgb = hex => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+class Raster {
+  constructor(w, h) { this.w = w; this.h = h; this.img = new ImageData(w, h); this.d = this.img.data; this.cache = new Map(); }
+  put(x, y, hex) {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h || !hex) return;
+    let c = this.cache.get(hex); if (!c) this.cache.set(hex, (c = rgb(hex)));
+    const i = (y * this.w + x) * 4, d = this.d; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
   }
-  if (o.type === 'car') { drawCar(ctx, o, o.color); return; }
-  withBox(ctx, o, (w, h) => {
-    if (o.type === 'wall') {
-      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
-      ctx.fillStyle = '#8c8f94'; ctx.fillRect(-w / 2, -h / 2, w, h);
-      ctx.strokeStyle = '#6d7075'; ctx.lineWidth = 2; ctx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
-      // sarı-siyah uyarı kenarı
-      ctx.save(); ctx.beginPath(); ctx.rect(-w / 2, -h / 2, w, h); ctx.clip();
-      ctx.strokeStyle = 'rgba(240,190,40,0.9)'; ctx.lineWidth = 6; ctx.strokeRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6);
-      ctx.restore();
-    } else if (o.type === 'planter') {
-      ctx.fillStyle = '#b9b2a3'; ctx.fillRect(-w / 2, -h / 2, w, h);
-      ctx.fillStyle = '#4f8a3c'; ctx.fillRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12);
-      let seed = Math.round(o.x * 7 + o.y * 13); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      const n = Math.max(2, Math.round(w * h / 2600));
-      for (let i = 0; i < n; i++) { const x = -w / 2 + 14 + rnd() * (w - 28), y = -h / 2 + 14 + rnd() * (h - 28), r = 9 + rnd() * 9;
-        ctx.fillStyle = '#2f6b2a'; ctx.beginPath(); ctx.arc(x + 2, y + 2, r, 0, 7); ctx.fill(); ctx.fillStyle = '#5fa648'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
-    } else if (o.type === 'sidewalk') {
-      ctx.fillStyle = '#bdb8ad'; ctx.fillRect(-w / 2, -h / 2, w, h);
-      ctx.strokeStyle = '#a7a296'; ctx.lineWidth = 2;
-      for (let y = -h / 2; y < h / 2; y += 40) { ctx.beginPath(); ctx.moveTo(-w / 2, y); ctx.lineTo(w / 2, y); ctx.stroke(); }
-      for (let x = -w / 2; x < w / 2; x += 40) { ctx.beginPath(); ctx.moveTo(x, -h / 2); ctx.lineTo(x, h / 2); ctx.stroke(); }
-      ctx.strokeStyle = '#e6e1d6'; ctx.lineWidth = 6; ctx.strokeRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6);
+  // Döndürülmüş kutuyu pixel pixel doldur: fn(lx, ly, x, y) bir renk ya da null döndürür (lx, ly: kutunun yerel dünya koordinatı)
+  obb(b, fn, pad = 0) {
+    const cs = corners({ ...b, w: b.w + pad * 2, h: b.h + pad * 2 });
+    const x0 = Math.floor(Math.min(...cs.map(c => c[0])) / PX), x1 = Math.ceil(Math.max(...cs.map(c => c[0])) / PX);
+    const y0 = Math.floor(Math.min(...cs.map(c => c[1])) / PX), y1 = Math.ceil(Math.max(...cs.map(c => c[1])) / PX);
+    for (let y = Math.max(0, y0); y <= Math.min(this.h - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(this.w - 1, x1); x++) {
+      const [lx, ly] = toLocal(b, (x + 0.5) * PX, (y + 0.5) * PX);
+      if (Math.abs(lx) > b.w / 2 + pad || Math.abs(ly) > b.h / 2 + pad) continue;
+      this.put(x, y, fn(lx, ly, x, y));
     }
+  }
+  // Dünya koordinatında daire; fn(d, dx, dy, x, y)
+  disc(cx, cy, r, fn) {
+    for (let y = Math.floor((cy - r) / PX); y <= Math.ceil((cy + r) / PX); y++) for (let x = Math.floor((cx - r) / PX); x <= Math.ceil((cx + r) / PX); x++) {
+      const dx = (x + 0.5) * PX - cx, dy = (y + 0.5) * PX - cy, d = Math.hypot(dx, dy);
+      if (d <= r) this.put(x, y, fn(d, dx, dy, x, y));
+    }
+  }
+}
+
+// ---------- araç görselleri
+const atlas = new Image(); let atlasReady = false; const readyCbs = [];
+atlas.onload = () => { atlasReady = true; readyCbs.splice(0).forEach(f => f()); };
+atlas.src = 'sprites/cars.png';
+export const onArtReady = f => (atlasReady ? f() : readyCbs.push(f));
+const PARKED = Object.keys(SPR).filter(k => k !== 'player');
+const spriteCache = new Map();
+function spriteCanvas(name, variant = 'base') {
+  const key = name + ':' + variant; if (spriteCache.has(key)) return spriteCache.get(key);
+  const [sx, sy, sw, sh] = SPR[name];
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh; const g = c.getContext('2d');
+  g.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
+  if (variant === 'shadow') { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000'; g.fillRect(0, 0, sw, sh); }
+  if (variant === 'hurt') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,70,50,0.55)'; g.fillRect(0, 0, sw, sh); }
+  if (variant === 'brake' || variant === 'reverse') {
+    // arka kenarın iki köşesine lamba pikselleri
+    const d = g.getImageData(0, 0, sw, sh).data, row = sh - 2; let l = 0, r = sw - 1;
+    while (l < sw - 1 && d[(row * sw + l) * 4 + 3] === 0) l++;
+    while (r > 0 && d[(row * sw + r) * 4 + 3] === 0) r--;
+    if (variant === 'brake') { g.fillStyle = '#ff2a2a'; g.fillRect(l + 2, sh - 4, 5, 3); g.fillRect(r - 6, sh - 4, 5, 3); g.fillStyle = '#ffc0b0'; g.fillRect(l + 3, sh - 3, 2, 1); g.fillRect(r - 5, sh - 3, 2, 1); }
+    else { g.fillStyle = '#ffffff'; g.fillRect(l + 8, sh - 3, 3, 2); g.fillRect(r - 10, sh - 3, 3, 2); }
+  }
+  spriteCache.set(key, c); return c;
+}
+const parkedName = o => PARKED[Math.abs(Math.round(o.x * 31 + o.y * 17 + o.a * 97)) % PARKED.length];
+
+// Arabayı (dünya kutusu b) sanat tuvaline çiz; 0/90/180 derecede pixel pixel birebir
+function blitCar(g, b, name, variant = 'base') {
+  const spr = spriteCanvas(name, variant), sw = spr.width, sh = spr.height;
+  const x = Math.round(b.x / PX), y = Math.round(b.y / PX);
+  g.imageSmoothingEnabled = false;
+  g.save(); g.globalAlpha = 0.35; g.translate(x + 2, y + 3); g.rotate(b.a); g.drawImage(spriteCanvas(name, 'shadow'), -Math.floor(sw / 2), -Math.floor(sh / 2)); g.restore();
+  g.save(); g.translate(x, y); g.rotate(b.a); g.drawImage(spr, -Math.floor(sw / 2), -Math.floor(sh / 2)); g.restore();
+}
+
+// ---------- sabit sahne
+function paintGround(R) {
+  for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
+    const n = hash(x, y), m = hash(x >> 3, y >> 3, 7);
+    let c = C.asphalt[0];
+    if (n < 0.10) c = C.asphalt[1]; else if (n > 0.93) c = C.asphalt[2]; else if (m < 0.18 && ((x + y) & 1)) c = C.asphalt[3];
+    R.put(x, y, c);
+  }
+  const r = rng(R.w * 7 + R.h);
+  for (let k = 0; k < 7; k++) { // yağ lekeleri (dama deseniyle)
+    const cx = r() * R.w, cy = r() * R.h, rx = 6 + r() * 10, ry = 4 + r() * 7;
+    for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+      const px = Math.round(cx + x), py = Math.round(cy + y);
+      if ((x / rx) ** 2 + (y / ry) ** 2 < 1 && ((px + py) & 1)) R.put(px, py, C.oil);
+    }
+  }
+  for (let k = 0; k < 9; k++) { // çatlaklar
+    let x = r() * R.w, y = r() * R.h, a = r() * 6.28;
+    for (let i = 0, n = 10 + r() * 26; i < n; i++) { R.put(Math.round(x), Math.round(y), C.crack); a += (r() - 0.5) * 1.1; x += Math.cos(a); y += Math.sin(a); }
+  }
+}
+
+function paintLines(R, b) {
+  const t = 1.8; // çizgi yarı kalınlığı (dünya birimi)
+  R.obb(b, (lx, ly, x, y) => {
+    const onSide = Math.abs(Math.abs(lx) - b.w / 2) <= t && ly >= -b.h / 2 - t && ly <= b.h / 2;
+    const onTop = Math.abs(ly + b.h / 2) <= t && Math.abs(lx) <= b.w / 2 + t;
+    if (!onSide && !onTop) return null;
+    return hash(x, y, 3) < 0.12 ? C.lineWorn : C.line;
+  }, t);
+}
+
+function paintSidewalk(R, o) {
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 3) return C.curb; if (e < 5) return C.curbShade;
+    const gx = ((lx + o.w / 2) % 32 + 32) % 32, gy = ((ly + o.h / 2) % 32 + 32) % 32;
+    if (gx < 1.4 || gy < 1.4) return C.grout;
+    if (gx < 3 || gy < 3) return C.walkLight;
+    return hash(x, y, 5) < 0.06 ? C.grout : C.walk;
   });
 }
 
-// Tüm sahne. view: { scale, ox, oy } (dünya → ekran)
+function paintPlanter(R, o) {
+  R.obb(o, (lx, ly, x, y) => {
+    const ex = o.w / 2 - Math.abs(lx), ey = o.h / 2 - Math.abs(ly), e = Math.min(ex, ey);
+    if (e < 1.4) return C.wallOut;
+    if (e < 7) return (ex <= ey ? lx < 0 : ly < 0) ? C.potHi : C.potLo;
+    const n = hash(x, y, 11);
+    if (n < 0.012) return C.flower[Math.floor(hash(x, y, 12) * 3)];
+    if (n < 0.08) return C.grassDot;
+    return C.grass[(x * 3 + y * 5 + Math.floor(n * 9)) % 3];
+  });
+  const r = rng(Math.round(o.x * 7 + o.y * 13)), n = Math.max(2, Math.round(o.w * o.h / 2600));
+  const ca = Math.cos(o.a), sa = Math.sin(o.a);
+  for (let i = 0; i < n; i++) { // çalılar
+    const lx = -o.w / 2 + 16 + r() * (o.w - 32), ly = -o.h / 2 + 16 + r() * (o.h - 32);
+    const cx = o.x + lx * ca - ly * sa, cy = o.y + lx * sa + ly * ca, rad = 10 + r() * 9;
+    R.disc(cx + 2, cy + 3, rad, () => C.bushShadow);
+    R.disc(cx, cy, rad, (d, dx, dy, x, y) => {
+      if (d > rad - PX * 1.1) return C.bushOut;
+      const l = (-dx - dy) / rad;
+      if (l > 0.75 && d < rad * 0.6) return C.bushHi;
+      if (l > 0.25) return hash(x, y, 13) < 0.3 ? C.bushHi : C.bushMid;
+      return hash(x, y, 14) < 0.2 ? C.bushMid : C.bush;
+    });
+  }
+}
+
+function paintWall(R, o) {
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return C.wallOut;
+    if (e < 8) return Math.floor((x + y) / 4) % 2 ? C.hazY : C.hazK;
+    if (e < 9.5) return C.wallOut;
+    if (e < 12) return ly < 0 || lx < 0 ? C.wallHi : C.wallLo;
+    const n = hash(x, y, 21); return n < 0.07 ? C.wallLo : n > 0.95 ? C.wallHi : C.wall;
+  });
+}
+
+function paintCone(R, o) {
+  R.disc(o.x + 2, o.y + 3, o.r, () => C.coneShadow);
+  R.disc(o.x, o.y, o.r, (d, dx, dy) => {
+    if (d > o.r - PX) return C.coneOut;
+    if (d < 2.2) return C.coneDark;
+    if (d > o.r * 0.42 && d < o.r * 0.68) return C.coneWhite;
+    return dx + dy < -o.r * 0.3 ? C.coneLit : C.cone;
+  });
+}
+
+const artCache = new Map();
+export function levelArt(level) {
+  const key = level.id + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
+  const W = Math.round(level.w / PX), H = Math.round(level.h / PX);
+  const R = new Raster(W, H);
+  paintGround(R);
+  for (const l of level.lines) paintLines(R, l);
+  for (const o of level.obstacles) if (o.type === 'sidewalk') paintSidewalk(R, o);
+  for (const o of level.obstacles) if (o.type === 'planter') paintPlanter(R, o);
+  for (const o of level.obstacles) if (o.type === 'wall') paintWall(R, o);
+  for (const o of level.obstacles) if (o.type === 'cone') paintCone(R, o);
+  for (let x = 0; x < W; x++) { R.put(x, 0, C.border); R.put(x, H - 1, C.border); }
+  for (let y = 0; y < H; y++) { R.put(0, y, C.border); R.put(W - 1, y, C.border); }
+  const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  const g = bg.getContext('2d'); g.putImageData(R.img, 0, 0);
+  if (atlasReady) for (const o of level.obstacles) if (o.type === 'car') blitCar(g, o, parkedName(o));
+  const world = document.createElement('canvas'); world.width = W; world.height = H;
+  const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d') };
+  artCache.set(key, art); return art;
+}
+
+// Hedef alan: iç pikseller (yerel koordinatlarıyla), kenar pikselleri, yön oku ve P harfi
+const P_GLYPH = ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'];
+function spotArt(s) {
+  const fill = [], edge = [], arrow = [];
+  const cs = corners(s), xs = cs.map(c => c[0] / PX), ys = cs.map(c => c[1] / PX);
+  const inside = (x, y) => { const [lx, ly] = toLocal(s, (x + 0.5) * PX, (y + 0.5) * PX); return Math.abs(lx) <= s.w / 2 && Math.abs(ly) <= s.h / 2 ? [lx, ly] : null; };
+  for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++) for (let x = Math.floor(Math.min(...xs)); x <= Math.ceil(Math.max(...xs)); x++) {
+    const p = inside(x, y); if (!p) continue;
+    const [lx, ly] = p;
+    if (!inside(x + 1, y) || !inside(x - 1, y) || !inside(x, y + 1) || !inside(x, y - 1)) { edge.push([x, y, lx, ly]); continue; }
+    fill.push([x, y, lx, ly]);
+    if (s.dir === 'forward' || s.dir === 'reverse') {
+      const fy = s.dir === 'reverse' ? -ly : ly, top = -s.h / 2 + 10;
+      if (fy >= top && fy <= top + 16 && Math.abs(lx) <= (fy - top) * 0.75) arrow.push([x, y]);
+    }
+  }
+  const cx = Math.round(s.x / PX), cy = Math.round(s.y / PX), glyph = [];
+  P_GLYPH.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') glyph.push([cx - 5 + i * 2, cy - 7 + j * 2]); }));
+  return { fill, edge, arrow, glyph };
+}
+
+// ---------- kare çizimi
 export function drawScene(ctx, level, state, view, t) {
-  ctx.save();
-  ctx.translate(view.ox, view.oy); ctx.scale(view.scale, view.scale);
-  ctx.fillStyle = asphaltPattern(ctx); ctx.fillRect(0, 0, level.w, level.h);
-  for (const l of level.lines) spotLines(ctx, l);
-  target(ctx, level.spot, t, state.parkProgress);
-  for (const o of level.obstacles) if (o.type === 'sidewalk') obstacle(ctx, o);
-  // izler
-  ctx.fillStyle = 'rgba(20,20,20,0.25)';
-  for (const m of state.skids) { ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, 7); ctx.fill(); }
-  for (const o of level.obstacles) if (o.type !== 'sidewalk') obstacle(ctx, o);
-  const c = state.car;
-  drawCar(ctx, carBox(c), state.flash > 0 ? '#ffb4a8' : '#e63946', { steer: c.steer, brake: state.braking, reverse: c.v < -1, player: true, hurt: state.flash > 0 });
-  // dünya kenarı
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, level.w, level.h);
-  if (state.hint) { ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([6, 8]); ctx.beginPath(); state.hint.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); ctx.setLineDash([]); }
-  for (const s of state.sparks) { ctx.fillStyle = `rgba(255,${180 + (s.life * 60 | 0)},60,${s.life})`; ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fill(); }
-  ctx.restore();
+  const art = levelArt(level), g = art.g, s = art.spot, sp = level.spot;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(art.bg, 0, 0);
+  // hedef alan: adım adım (yumuşak değil) nabız
+  g.fillStyle = C.target; g.globalAlpha = Math.round((0.28 + 0.1 * Math.sin(t * 4) + state.parkProgress * 0.3) * 10) / 10;
+  for (const [x, y] of s.fill) g.fillRect(x, y, 1, 1);
+  g.globalAlpha = 0.85; g.fillStyle = '#ffffff';
+  for (const [x, y] of s.arrow) g.fillRect(x, y, 1, 1);
+  for (const [x, y] of s.glyph) g.fillRect(x, y, 2, 2);
+  g.globalAlpha = 1;
+  const off = Math.floor(t * 8);
+  for (const [x, y, lx, ly] of s.edge) { g.fillStyle = (Math.floor((lx + ly) / (PX * 3)) + off) & 1 ? C.target : C.targetLine; g.fillRect(x, y, 1, 1); }
+  if (state.parkProgress > 0) {
+    g.fillStyle = '#ffffff';
+    const lim = -sp.w / 2 + 6 + (sp.w - 12) * state.parkProgress;
+    for (const [x, y, lx, ly] of s.fill) if (ly > sp.h / 2 - 12 && ly < sp.h / 2 - 5 && lx > -sp.w / 2 + 6 && lx < lim) g.fillRect(x, y, 1, 1);
+  }
+  // lastik izleri
+  g.fillStyle = 'rgba(20,20,22,0.5)';
+  for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
+  // oyuncu
+  const c = state.car, b = carBox(c);
+  if (atlasReady) blitCar(g, b, 'player', state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
+  else { g.save(); g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a); g.fillStyle = '#e63946'; g.fillRect(-16, -32, 32, 64); g.restore(); }
+  // kıvılcımlar
+  for (const p of state.sparks) { g.fillStyle = p.life > 0.6 ? '#fff6b0' : p.life > 0.3 ? '#ffb02e' : '#d9541e'; g.fillRect(Math.round(p.x / PX), Math.round(p.y / PX), 2, 2); }
+  // ekrana: yumuşatmasız büyüt (sanat pikseli < 1,5 cihaz pikseliyse yumuşat, titreşmesin)
+  const k = view.scale * PX, dpr = view.dpr || 1;
+  ctx.imageSmoothingEnabled = k * dpr < 1.5;
+  ctx.drawImage(art.world, Math.round(view.ox * dpr) / dpr, Math.round(view.oy * dpr) / dpr, art.W * k, art.H * k);
 }
 
-export { corners };
+// Menü arka planı: bir otopark bölümünün pixel sahnesi, karartılmış ve yavaşça kayan
+export function drawMenuBg(ctx, level, W, H, t, dpr = 1) {
+  const art = levelArt(level);
+  const k = Math.max(1, Math.round(Math.max(W / art.W, H / art.H) * dpr)) / dpr;
+  const dw = art.W * k, dh = art.H * k, ox = (W - dw) / 2, travel = Math.max(0, dh - H);
+  const oy = travel ? -(travel / 2) * (1 - Math.cos(t * 0.08)) : (H - dh) / 2;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(art.bg, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh);
+  ctx.fillStyle = 'rgba(12,16,22,0.72)'; ctx.fillRect(0, 0, W, H);
+}
 
-function drawSpriteCar(ctx, b, { brake = false, reverse = false, player = false, hurt = false } = {}) {
-  const [sx, sy, sw, sh] = spriteFor(b, player);
-  const k = b.h / sh, dw = sw * k, dh = b.h;
-  withBox(ctx, b, (w, h) => {
-    if (player) { ctx.fillStyle = 'rgba(255,240,180,0.16)'; ctx.beginPath(); ctx.moveTo(-w / 2 + 6, -h / 2); ctx.lineTo(-w / 2 - 14, -h / 2 - 60); ctx.lineTo(w / 2 + 14, -h / 2 - 60); ctx.lineTo(w / 2 - 6, -h / 2); ctx.fill(); }
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(ctx, -w / 2 + 3, -h / 2 + 6, w, h, 8); ctx.fill();
-    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(atlas, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
-    ctx.imageSmoothingEnabled = sm;
-    if (hurt) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,80,60,0.35)'; rr(ctx, -w / 2, -h / 2, w, h, 8); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
-    if (brake) { ctx.fillStyle = 'rgba(255,40,30,0.9)'; ctx.fillRect(-w / 2 + 4, h / 2 - 5, 8, 4); ctx.fillRect(w / 2 - 12, h / 2 - 5, 8, 4);
-      ctx.fillStyle = 'rgba(255,60,48,0.22)'; ctx.beginPath(); ctx.ellipse(0, h / 2 + 8, w * 0.7, 12, 0, 0, 7); ctx.fill(); }
-    if (reverse) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-w / 2 + 13, h / 2 - 4, 5, 3); ctx.fillRect(w / 2 - 18, h / 2 - 4, 5, 3); }
-  });
+// Ekran kenarındaki hedef oku (pixel bitmap, koyu dış çizgili)
+const ARROW = ['#......', '###....', '#####..', '#######', '#####..', '###....', '#......'];
+let arrowCanvas = null;
+export function pixelArrow() {
+  if (arrowCanvas) return arrowCanvas;
+  const c = document.createElement('canvas'); c.width = 9; c.height = 9; const g = c.getContext('2d');
+  const each = f => ARROW.forEach((row, j) => [...row].forEach((ch, i) => ch === '#' && f(i + 1, j + 1)));
+  g.fillStyle = '#0d3b20'; each((x, y) => g.fillRect(x - 1, y - 1, 3, 3));
+  g.fillStyle = '#5cf08f'; each((x, y) => g.fillRect(x, y, 1, 1));
+  return (arrowCanvas = c);
 }

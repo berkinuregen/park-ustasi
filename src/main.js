@@ -1,8 +1,12 @@
 import './style.css';
+// pixel font (public/fonts, OFL)
+const pixelFont = new FontFace('Jersey 15', 'url(fonts/Jersey15-Regular.ttf)');
+pixelFont.load().then(f => document.fonts.add(f)).catch(() => {});
 import { LEVELS } from './levels.js';
 import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
 import { corners } from './geom.js';
-import { drawScene } from './render.js';
+import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX } from './render.js';
+import { ic } from './icons.js';
 import { Input } from './input.js';
 import { loadProgress, saveStars, isUnlocked } from './progress.js';
 
@@ -19,12 +23,15 @@ function layout() {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
   canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  view.dpr = dpr;
   const top = 64, bottom = isTouch ? 150 : 12;
   const lw = level?.w ?? 720, lh = level?.h ?? 1280;
   // görünen alan: üst bar ile kontroller arası
   view.area = { x: 0, y: top, w: W, h: H - top - bottom };
   view.fit = Math.min(view.area.w / lw, view.area.h / lh);          // tüm bölüm
-  view.near = Math.max(view.fit, Math.min(view.area.w / 540, view.area.h / 860)); // arabayı takip eden yakın görünüm
+  // arabayı takip eden yakın görünüm; bir sanat pikseli tam sayı cihaz pikseline denk gelsin (keskin pixel)
+  const near = Math.max(view.fit, Math.min(view.area.w / 540, view.area.h / 860));
+  view.near = Math.max(1, Math.round(near * PX * dpr)) / dpr / PX;
 }
 
 // Kamera: bölüm başında tüm harita, sonra arabayı yumuşakça takip eder
@@ -52,11 +59,9 @@ function drawTargetArrow() {
   if (sx > A.x + m && sx < A.x + A.w - m && sy > A.y + m && sy < A.y + A.h - m) return;
   const cx = A.x + A.w / 2, cy = A.y + A.h / 2, ang = Math.atan2(sy - cy, sx - cx);
   const t = Math.min((A.w / 2 - m) / Math.abs(Math.cos(ang) || 1e-6), (A.h / 2 - m) / Math.abs(Math.sin(ang) || 1e-6));
-  const x = cx + Math.cos(ang) * t, y = cy + Math.sin(ang) * t;
-  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-  ctx.fillStyle = '#5cf08f'; ctx.strokeStyle = '#0d3b20'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -14); ctx.lineTo(-4, 0); ctx.lineTo(-10, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.restore();
+  const step = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4); // 8 yön: pixel ok bozulmasın
+  ctx.save(); ctx.translate(Math.round(cx + Math.cos(ang) * t), Math.round(cy + Math.sin(ang) * t)); ctx.rotate(step);
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(pixelArrow(), -13, -13, 27, 27); ctx.restore();
 }
 addEventListener('resize', layout);
 
@@ -67,10 +72,10 @@ function showMenu() {
   $('#levels').innerHTML = LEVELS.map(l => {
     const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id);
     return `<button class="lvl ${open ? '' : 'locked'}" data-id="${l.id}" ${open ? '' : 'disabled'}>
-      <span class="n">${open ? l.id : '🔒'}</span><span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span></button>`;
+      <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
   }).join('');
   const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
-  $('#total').textContent = `★ ${total} / ${LEVELS.length * 3}`;
+  $('#total').innerHTML = `${ic('star', '#ffd34d', 3)} ${total} / ${LEVELS.length * 3}`;
   setScreen('menu');
 }
 $('#levels').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.id); });
@@ -95,7 +100,7 @@ function start(id) {
 }
 
 function updateHud() {
-  $('#hits').innerHTML = Array.from({ length: MAX_HITS }, (_, i) => `<b class="${i < MAX_HITS - state.hits ? '' : 'gone'}">♥</b>`).join('');
+  if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').innerHTML = Array.from({ length: MAX_HITS }, (_, i) => ic('heart', i < MAX_HITS - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
   $('#time').textContent = state.time.toFixed(1) + ' sn';
 }
 
@@ -112,7 +117,7 @@ function finish(ok) {
   const stars = ok ? starsFor(state.hits, state.time, level.par) : 0;
   if (ok) saveStars(level.id, stars);
   $('#res-title').textContent = ok ? 'Park edildi!' : 'Araba hasar gördü';
-  $('#res-stars').innerHTML = ok ? '★'.repeat(stars) + `<i>${'★'.repeat(3 - stars)}</i>` : '';
+  $('#res-stars').innerHTML = ok ? starsHtml(stars, 7) : '';
   $('#res-info').textContent = ok
     ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'} · 3 yıldız için: çarpmadan ${level.par} sn`
     : `${MAX_HITS} kez çarptın. Tekrar dene!`;
@@ -153,18 +158,14 @@ function update(dt) {
 function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; clock += dt;
   if (screen === 'game') update(dt);
-  ctx.fillStyle = '#1d2a22'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  ctx.fillStyle = '#101317'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   if (level && screen === 'game') { updateCamera(dt); drawScene(ctx, level, state, view, clock); drawTargetArrow(); }
-  else drawMenuBg();
+  else drawMenuBg(ctx, LEVELS[LEVELS.length - 1], innerWidth, innerHeight, clock, view.dpr);
   requestAnimationFrame(frame);
 }
 
-function drawMenuBg() {
-  const W = innerWidth, H = innerHeight;
-  ctx.fillStyle = '#2b3036'; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 6;
-  for (let x = ((clock * 30) % 120) - 120; x < W + 120; x += 120) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 200, H); ctx.stroke(); }
-}
+const stars = (n, px) => Array.from({ length: 3 }, (_, i) => ic('star', i < n ? '#ffd34d' : '#00000030', px, i < n ? undefined : null)).join('');
+const starsHtml = stars;
 
 // ---------- düğmeler
 $('#btn-menu').onclick = showMenu;
@@ -180,6 +181,11 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter' && state?.done && !$('#res-next').hidden) start(level.id + 1);
 });
 input.bindTouch($('#controls'));
+// pixel ikonlar
+$('#btn-menu').innerHTML = ic('menu', '#fff', 4); $('#btn-restart').innerHTML = ic('restart', '#fff', 3);
+for (const [k, n, c] of [['left', 'left', '#fff'], ['right', 'right', '#fff'], ['down', 'rev', '#fff'], ['up', 'up', '#fff']]) $(`.pad[data-k="${k}"]`).innerHTML = ic(n, c, 6);
+$('#res-next').innerHTML = `Sonraki ${ic('next', '#fff', 3)}`;
+onArtReady(() => {}); // görseller yüklenince sahne kendini yeniler (önbellek anahtarı)
 
 layout(); showMenu(); requestAnimationFrame(frame);
 

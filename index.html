@@ -15,17 +15,17 @@
     <p class="total" id="total"></p>
     <div id="levels" class="grid"></div>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.2 · 10 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.3 · 10 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
 
   <header id="hud" hidden>
-    <button id="btn-menu" class="ic" aria-label="Menü">☰</button>
+    <button id="btn-menu" class="ic-btn" aria-label="Menü"></button>
     <div class="mid"><div id="lvlname"></div><div class="row"><span id="hits"></span><span id="time"></span></div></div>
-    <button id="btn-restart" class="ic" aria-label="Yeniden başlat">↻</button>
+    <button id="btn-restart" class="ic-btn" aria-label="Yeniden başlat"></button>
     <div id="hint"></div>
   </header>
 
-  <section id="result" class="panel card" hidden>
+  <section id="result" class="panel card" hidden><div class="box">
     <h2 id="res-title"></h2>
     <div id="res-stars" class="stars"></div>
     <p id="res-info"></p>
@@ -35,11 +35,11 @@
       <button id="res-done" class="primary">Tüm bölümler bitti!</button>
       <button id="res-menu">Bölümler</button>
     </div>
-  </section>
+  </div></section>
 
   <nav id="controls" hidden>
-    <div class="side"><button class="pad" data-k="left" aria-label="Sola">◀</button><button class="pad" data-k="right" aria-label="Sağa">▶</button></div>
-    <div class="side"><button class="pad rev" data-k="down" aria-label="Geri">R</button><button class="pad gas" data-k="up" aria-label="Gaz">▲</button></div>
+    <div class="side"><button class="pad" data-k="left" aria-label="Sola"></button><button class="pad" data-k="right" aria-label="Sağa"></button></div>
+    <div class="side"><button class="pad rev" data-k="down" aria-label="Geri"></button><button class="pad gas" data-k="up" aria-label="Gaz"></button></div>
   </nav>
   <script type="module" src="/src/main.js"></script>
 </body>
