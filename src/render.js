@@ -3,6 +3,7 @@
 // bölüm başına bir kez pixel pixel üretilir; her karede yalnızca hedef, oyuncu ve efektler çizilir.
 // Araç görselleri: MinZinn "Pixel Vehicles" (CC BY 4.0).
 import SPR from './sprites.json';
+import atlasUrl from './assets/cars.png';
 import { toLocal, corners } from './geom.js';
 import { carBox } from './car.js';
 import { loadLook, colorOf, recolor, melocarCanvas, glowColor, carById, GOLD } from './garage.js';
@@ -62,7 +63,7 @@ class Raster {
 // ---------- araç görselleri
 const atlas = new Image(); let atlasReady = false; const readyCbs = [];
 atlas.onload = () => { atlasReady = true; readyCbs.splice(0).forEach(f => f()); };
-atlas.src = 'sprites/cars.png';
+atlas.src = atlasUrl; // Vite içerik hash'li ad verir: atlas değişince eski önbellek kullanılmaz
 export const onArtReady = f => (atlasReady ? f() : readyCbs.push(f));
 const PARKED = Object.keys(SPR).filter(k => k !== 'player' && !k.startsWith('p_'));
 const spriteCache = new Map();
@@ -92,7 +93,9 @@ function spriteCanvas(name, variant = 'base') {
   if (carDef?.melo) {
     const m = melocarCanvas(carDef.gold ? GOLD : colorOf(colId)); sw = c.width = m.width; sh = c.height = m.height; g = c.getContext('2d'); g.drawImage(m, 0, 0);
   } else {
-    const key2 = carDef ? carDef.sprite : name, [sx, sy] = SPR[key2]; [sw, sh] = SPR[key2].slice(2); c.width = sw; c.height = sh; g = c.getContext('2d');
+    let key2 = carDef ? carDef.sprite : name;
+    const r0 = SPR[key2]; if (!r0 || r0[1] + r0[3] > atlas.naturalHeight || r0[0] + r0[2] > atlas.naturalWidth) key2 = 'player'; // eski/eksik atlas: görünmez araba yerine Spor
+    const [sx, sy] = SPR[key2]; [sw, sh] = SPR[key2].slice(2); c.width = sw; c.height = sh; g = c.getContext('2d');
     g.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
     if (carDef?.paint) recolor(g, sw, sh, colorOf(colId));
   }

@@ -1,5 +1,5 @@
 # Oyuncu için seçilebilir arabaları (MinZinn Pixel Vehicles, CC BY 4.0) kuzey kare 000'dan kırpıp
-# public/sprites/cars.png'nin altına yeni bir sıra olarak ekler, src/sprites.json'a "p_<ad>" anahtarlarıyla yazar.
+# src/assets/cars.png'nin altına yeni bir sıra olarak ekler, src/sprites.json'a "p_<ad>" anahtarlarıyla yazar.
 # Kullanım: python tools/atlas_ek.py <MinZinn klasörü (açılmış zip)>
 import sys, glob, json, cv2, numpy as np
 src = sys.argv[1]
@@ -10,7 +10,7 @@ CARS = {  # anahtar: (klasör, renk alt klasörü ya da None)
   'p_muscle': ('MUSCLECAR TOPDOWN', 'Red'), 'p_supercar': ('SUPERCAR TOPDOWN', 'Red'),
   'p_taxi': ('TAXI TOPDOWN', None), 'p_police': ('POLICE TOPDOWN', None),
 }
-atlas = cv2.imread('public/sprites/cars.png', cv2.IMREAD_UNCHANGED)
+atlas = cv2.imread('src/assets/cars.png', cv2.IMREAD_UNCHANGED)
 spr = json.load(open('src/sprites.json'))
 spr = {k: v for k, v in spr.items() if not k.startswith('p_')}
 H0 = max(v[1] + v[3] for v in spr.values()) + 1
@@ -27,6 +27,6 @@ out[H0:] = 0
 x = 1
 for k, c in crops.items():
     h, w = c.shape[:2]; out[H0 + 1:H0 + 1 + h, x:x + w] = c; spr[k] = [x, H0 + 1, w, h]; x += w + 2
-cv2.imwrite('public/sprites/cars.png', out)
+cv2.imwrite('src/assets/cars.png', out)
 json.dump(spr, open('src/sprites.json', 'w'), separators=(',', ':'))
 print('eklendi', {k: spr[k][2:] for k in crops}, out.shape)
