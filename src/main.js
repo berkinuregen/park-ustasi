@@ -12,6 +12,8 @@ import { ic } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
 import { Input } from './input.js';
+import { fitView, updateCamera } from './camera.js';
+import { snap, ReplaySim, recordVideo, saveVideo, videoType } from './replay.js';
 import { loadProgress, saveStars, isUnlocked } from './progress.js';
 
 const $ = s => document.querySelector(s);
@@ -28,37 +30,9 @@ function layout() {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
   canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  view.dpr = dpr;
-  const top = 64, bottom = isTouch ? 150 : 12;
-  const lw = level?.w ?? 720, lh = level?.h ?? 1280;
-  // görünen alan: üst bar ile kontroller arası
-  view.area = { x: 0, y: top, w: W, h: H - top - bottom };
-  view.fit = Math.min(view.area.w / lw, view.area.h / lh);          // tüm bölüm
-  // arabayı takip eden yakın görünüm; bir sanat pikseli tam sayı cihaz pikseline denk gelsin (keskin pixel)
-  const near = Math.max(view.fit, Math.min(view.area.w / 540, view.area.h / 860));
-  view.near = Math.max(1, Math.round(near * PX * dpr)) / dpr / PX;
+  fitView(view, W, H, 64, isTouch && screen !== 'replay' ? 150 : 12, level, dpr);
 }
 
-// Kamera: bölüm başında tüm harita, sonra arabayı yumuşakça takip eder
-function updateCamera(dt) {
-  // Ölü bölgeli kamera: araba ortadaki geniş alanda kaldıkça kamera sabit durur,
-  // yalnızca kenara yaklaşınca aştığı kadar kayar. Vites/yön/hızdan etkilenmez.
-  const intro = Math.max(0, Math.min(1, (state.time - 1.1) / 0.7)), e = intro * intro * (3 - 2 * intro);
-  const A = view.area, near = view.near, vw = A.w / near, vh = A.h / near;
-  const clampC = (c, size, world) => (size >= world ? world / 2 : Math.max(size / 2, Math.min(world - size / 2, c)));
-  const c = state.car;
-  if (!view.follow || state.time < 0.05) view.follow = { x: clampC(c.x, vw, level.w), y: clampC(c.y, vh, level.h) };
-  const f = view.follow, zx = vw * 0.22, zy = vh * 0.2;
-  if (c.x > f.x + zx) f.x = c.x - zx; else if (c.x < f.x - zx) f.x = c.x + zx;
-  if (c.y > f.y + zy) f.y = c.y - zy; else if (c.y < f.y - zy) f.y = c.y + zy;
-  f.x = clampC(f.x, vw, level.w); f.y = clampC(f.y, vh, level.h);
-  const scale = view.fit + (near - view.fit) * e;
-  const cx = level.w / 2 + (f.x - level.w / 2) * e, cy = level.h / 2 + (f.y - level.h / 2) * e;
-  view.scale = scale;
-  view.ox = A.x + A.w / 2 - cx * scale; view.oy = A.y + A.h / 2 - cy * scale;
-}
-
-// Hedef ekran dışındaysa kenarda ok göster
 function drawTargetArrow() {
   const A = view.area, sx = view.ox + level.spot.x * view.scale, sy = view.oy + level.spot.y * view.scale, m = 34;
   if (sx > A.x + m && sx < A.x + A.w - m && sy > A.y + m && sy < A.y + A.h - m) return;
@@ -112,7 +86,8 @@ $('#btn-garage').onclick = showGarage;
 $('#g-done').onclick = showMenu;
 
 function setScreen(name) {
-  for (const id of ['menu', 'hud', 'result', 'garage']) $('#' + id).hidden = true;
+  for (const id of ['menu', 'hud', 'result', 'garage', 'replay']) $('#' + id).hidden = true;
+  if (name === 'replay') $('#replay').hidden = false;
   if (name === 'garage') $('#garage').hidden = false;
   $('#controls').hidden = name !== 'game';
   if (name === 'menu') $('#menu').hidden = false;
@@ -123,7 +98,7 @@ function setScreen(name) {
 // ---------- oyun
 function start(id) {
   level = LEVELS.find(l => l.id === id); menuPage = Math.floor((id - 1) / 20);
-  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null };
+  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null, rec: [] };
   confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
@@ -147,8 +122,9 @@ function bump() {
 }
 
 function finish(ok) {
-  state.done = true;
+  state.done = true; state.rec.push(snap(state));
   const stars = ok ? starsFor(state.hits, state.time, level.par) : 0;
+  state.result = { ok, stars, time: state.time, hits: state.hits }; state.video = null;
   if (ok) saveStars(level.id, stars);
   $('#res-title').textContent = ok ? 'Park edildi!' : 'Araba hasar gördü';
   $('#res-stars').innerHTML = ok ? starsHtml(stars, 7) : '';
@@ -204,6 +180,7 @@ function update(dt) {
   if (isParked(level, s.car)) { s.parkProgress = Math.min(1, s.parkProgress + dt / 0.6); if (s.parkProgress >= 1) finish(true); }
   else s.parkProgress = inSpot(level, s.car) ? s.parkProgress * 0.9 : 0;
   updateHud();
+  s.rec.push(snap(s));
 }
 
 function frame(ts) {
@@ -211,9 +188,16 @@ function frame(ts) {
   if (screen === 'game') update(dt);
   ctx.fillStyle = '#101317'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   if (level && screen === 'game') {
-    updateCamera(dt);
+    updateCamera(view, state, level);
     if (view.shake > 0.3) { view.ox += Math.round((Math.random() - 0.5) * view.shake * 2); view.oy += Math.round((Math.random() - 0.5) * view.shake * 2); view.shake *= Math.exp(-dt * 14); } else view.shake = 0;
     drawScene(ctx, level, state, view, clock); drawTargetArrow();
+  }
+  else if (screen === 'replay' && replay) {
+    replay.t += dt; if (replay.t > replay.sim.duration + 1.5) replay.t = 0;
+    const st = replay.sim.at(replay.t);
+    updateCamera(view, st, level); drawScene(ctx, level, st, view, clock);
+    $('#rp-fill').style.width = (100 * Math.min(1, replay.t / Math.max(0.01, replay.sim.duration))) + '%';
+    $('#rp-time').textContent = st.time.toFixed(1) + ' sn';
   }
   else drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr);
   // ekran flaşı ve pixel konfeti (ekran uzayında)
@@ -240,6 +224,40 @@ const starsHtml = (n, px) => Array.from({ length: 3 }, (_, i) => `<span class="p
 $('#btn-menu').onclick = showMenu;
 $('#btn-restart').onclick = () => start(level.id);
 $('#res-retry').onclick = () => start(level.id);
+
+// ---------- tekrar ve video
+let replay = null;
+function showReplay() {
+  if (!state?.rec?.length) return;
+  replay = { sim: new ReplaySim(state.rec), t: 0 };
+  screen = 'replay'; engineUpdate(false, 0); layout(); setScreen('replay');
+  $('#rp-label').textContent = `TEKRAR · ${level.id}. ${level.name}`;
+  setVideoButton();
+}
+function setVideoButton() {
+  const b = $('#rp-video');
+  if (!videoType()) { b.hidden = true; $('#rp-note').textContent = 'Bu tarayıcı video kaydetmeyi desteklemiyor.'; return; }
+  b.hidden = false; b.disabled = false; $('#rp-note').textContent = '';
+  b.textContent = state.video ? 'Telefona kaydet' : 'Videoyu indir';
+}
+$('#res-replay').onclick = showReplay;
+$('#rp-again').onclick = () => { if (replay) replay.t = 0; };
+$('#rp-close').onclick = () => { replay = null; screen = 'game'; layout(); setScreen('result'); };
+$('#rp-video').onclick = async () => {
+  const b = $('#rp-video'), st = state;
+  if (st.video) { // hazır video: dokunuşun içinde paylaş/indir (iOS paylaşım menüsü dokunuş ister)
+    const r = await saveVideo(st.video, `park-ustasi-bolum-${level.id}`);
+    $('#rp-note').textContent = r === 'download' ? 'Video indirildi.' : r === 'share' ? 'Video kaydedildi.' : '';
+    return;
+  }
+  b.disabled = true; $('#rp-note').textContent = 'Video hazırlanıyor, ekranı kapatma...';
+  try {
+    st.video = await recordVideo(level, st.rec, st.result, p => { b.textContent = `Hazırlanıyor %${Math.round(p * 100)}`; });
+    if (state !== st) return;
+    b.disabled = false; b.textContent = 'Telefona kaydet';
+    $('#rp-note').textContent = 'Video hazır. Kaydetmek için dokun.';
+  } catch (e) { b.disabled = false; b.textContent = 'Videoyu indir'; $('#rp-note').textContent = 'Video hazırlanamadı: ' + (e.message || e); }
+};
 $('#res-next').onclick = () => start(level.id + 1);
 $('#res-menu').onclick = showMenu;
 $('#res-done').onclick = showMenu;

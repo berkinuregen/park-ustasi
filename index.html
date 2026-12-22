@@ -24,7 +24,7 @@
     <div id="levels" class="grid"></div>
     <div class="pager"><button id="pg-prev" class="pg px" aria-label="Önceki"></button><span id="pg-label"></span><button id="pg-next" class="pg px" aria-label="Sonraki"></button></div>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.9 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.10 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
 
   <header id="hud" hidden>
@@ -34,12 +34,23 @@
     <div id="hint"></div>
   </header>
 
+  <section id="replay" hidden>
+    <div class="rp-top"><span class="rec"></span><span id="rp-label">TEKRAR</span><span id="rp-time"></span></div>
+    <div class="rp-bar"><div id="rp-fill"></div></div>
+    <div class="rp-btns btns">
+      <button id="rp-close">Kapat</button>
+      <button id="rp-again">Baştan</button>
+      <button id="rp-video" class="primary">Videoyu indir</button>
+    </div>
+    <p id="rp-note"></p>
+  </section>
   <section id="result" class="panel card" hidden><div class="box">
     <h2 id="res-title"></h2>
     <div id="res-stars" class="stars"></div>
     <p id="res-info"></p>
     <div class="btns">
-      <button id="res-retry">Tekrar</button>
+      <button id="res-replay" class="replay-btn">Tekrarı izle</button>
+      <button id="res-retry">Yeniden oyna</button>
       <button id="res-next" class="primary">Sonraki ›</button>
       <button id="res-done" class="primary">Tüm bölümler bitti!</button>
       <button id="res-menu">Bölümler</button>

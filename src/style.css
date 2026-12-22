@@ -94,3 +94,18 @@ canvas.gprev { position: static; width: 300px; height: 160px; background: #2a303
 .gcolors { display: grid; grid-template-columns: repeat(5, 44px); gap: 14px; }
 .gcol { width: 44px; height: 44px; box-shadow: inset 0 -5px 0 #0005, inset 0 3px 0 #fff5, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink); }
 .gcol.on { outline: 4px solid #fff; outline-offset: 4px; }
+
+/* tekrar */
+.replay-btn { background: #ff4fa3 !important; color: #fff !important; text-shadow: 2px 2px 0 #a3245f; --paper-lo: #c2307a; }
+#replay { position: fixed; inset: 0; pointer-events: none; }
+#replay > * { pointer-events: auto; }
+.rp-top { position: absolute; top: 0; left: 0; right: 0; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 18px; background: #15181c; font-size: 30px; text-shadow: 2px 2px 0 var(--ink); }
+.rp-top #rp-time { margin-left: auto; color: var(--gold); }
+.rec { width: 14px; height: 14px; background: #ff3b30; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { background: #7a1d18; } }
+.rp-bar { position: absolute; top: 64px; left: 0; right: 0; height: 6px; background: #2c323a; }
+#rp-fill { height: 100%; width: 0; background: #ff4fa3; }
+.rp-btns { position: absolute; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); }
+.rp-btns button { font-size: 24px; }
+#rp-note { position: absolute; left: 12px; right: 12px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px); text-align: center; font-size: 20px; color: #fff; text-shadow: 2px 2px 0 var(--ink); }
+#rp-video:disabled { opacity: 0.8; }
