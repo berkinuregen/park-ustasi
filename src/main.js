@@ -29,20 +29,21 @@ function layout() {
 
 // Kamera: bölüm başında tüm harita, sonra arabayı yumuşakça takip eder
 function updateCamera(dt) {
+  // Ölü bölgeli kamera: araba ortadaki geniş alanda kaldıkça kamera sabit durur,
+  // yalnızca kenara yaklaşınca aştığı kadar kayar. Vites/yön/hızdan etkilenmez.
   const intro = Math.max(0, Math.min(1, (state.time - 1.1) / 0.7)), e = intro * intro * (3 - 2 * intro);
-  const scale = view.fit + (view.near - view.fit) * e;
-  const A = view.area, vw = A.w / scale, vh = A.h / scale;
+  const A = view.area, near = view.near, vw = A.w / near, vh = A.h / near;
   const clampC = (c, size, world) => (size >= world ? world / 2 : Math.max(size / 2, Math.min(world - size / 2, c)));
-  const look = 60; // biraz ileriye bak
-  const tx = state.car.x + Math.sin(state.car.a) * look * Math.sign(state.car.v || 1);
-  const ty = state.car.y - Math.cos(state.car.a) * look * Math.sign(state.car.v || 1);
-  const cx = clampC(tx, vw, level.w), cy = clampC(ty, vh, level.h);
-  if (!view.cam || state.time < 0.05) view.cam = { x: level.w / 2, y: level.h / 2 };
-  const k = 1 - Math.exp(-dt * 5), full = { x: level.w / 2, y: level.h / 2 };
-  const goal = { x: full.x + (cx - full.x) * e, y: full.y + (cy - full.y) * e };
-  view.cam.x += (goal.x - view.cam.x) * (e < 1 ? 1 : k); view.cam.y += (goal.y - view.cam.y) * (e < 1 ? 1 : k);
+  const c = state.car;
+  if (!view.follow || state.time < 0.05) view.follow = { x: clampC(c.x, vw, level.w), y: clampC(c.y, vh, level.h) };
+  const f = view.follow, zx = vw * 0.22, zy = vh * 0.2;
+  if (c.x > f.x + zx) f.x = c.x - zx; else if (c.x < f.x - zx) f.x = c.x + zx;
+  if (c.y > f.y + zy) f.y = c.y - zy; else if (c.y < f.y - zy) f.y = c.y + zy;
+  f.x = clampC(f.x, vw, level.w); f.y = clampC(f.y, vh, level.h);
+  const scale = view.fit + (near - view.fit) * e;
+  const cx = level.w / 2 + (f.x - level.w / 2) * e, cy = level.h / 2 + (f.y - level.h / 2) * e;
   view.scale = scale;
-  view.ox = A.x + A.w / 2 - view.cam.x * scale; view.oy = A.y + A.h / 2 - view.cam.y * scale;
+  view.ox = A.x + A.w / 2 - cx * scale; view.oy = A.y + A.h / 2 - cy * scale;
 }
 
 // Hedef ekran dışındaysa kenarda ok göster
