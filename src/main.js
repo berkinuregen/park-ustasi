@@ -104,22 +104,7 @@ function start(id) {
   screen = 'game'; layout(); setScreen('game'); updateHud();
 }
 
-// Direksiyon göstergesi: pixel direksiyon simidi, tekerlek açısıyla döner (8 kademe değil, serbest; tuval yumuşatmasız)
-const wheelC = document.createElement('canvas'); wheelC.width = wheelC.height = 15; wheelC.id = 'wheel';
-const WHEEL = ['.....#####.....', '...##.....##...', '..#.........#..', '.#...........#.', '.#...........#.', '#.............#', '#.....###.....#', '###########.###', '#.....###.....#', '#......#......#', '.#.....#.....#.', '.#.....#.....#.', '..#....#....#..', '...##..#..##...', '.....#####.....'];
-let wheelBase = null;
-function drawWheel(steer) {
-  if (!wheelBase) { wheelBase = document.createElement('canvas'); wheelBase.width = wheelBase.height = 15; const g = wheelBase.getContext('2d');
-    WHEEL.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') { g.fillStyle = x === 7 && y < 3 ? '#ffd34d' : '#e8edf2'; g.fillRect(x, y, 1, 1); } }));
-    g.fillStyle = '#ffd34d'; g.fillRect(6, 0, 3, 1); }
-  const g = wheelC.getContext('2d'); g.clearRect(0, 0, 15, 15); g.imageSmoothingEnabled = false;
-  g.save(); g.translate(7.5, 7.5); g.rotate(steer * Math.PI * 0.75); g.drawImage(wheelBase, -7.5, -7.5); g.restore();
-  wheelC.classList.toggle('centered', Math.abs(steer) < 0.04);
-}
-
 function updateHud() {
-  if (!wheelC.isConnected) $('#hud .row').appendChild(wheelC);
-  drawWheel(state.car.steer / CAR.maxSteer);
   if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').innerHTML = Array.from({ length: MAX_HITS }, (_, i) => ic('heart', i < MAX_HITS - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
   $('#time').textContent = state.time.toFixed(1) + ' sn';
 }
@@ -158,7 +143,7 @@ function update(dt) {
   const s = state; if (!s || s.done) return;
   if (s.freeze > 0) { s.freeze -= dt; return; } // çarpışmada kısa donma: darbe hissi
   s.time += dt; s.cooldown -= dt; s.flash -= dt;
-  const inp = input.read(dt);
+  const inp = input.read();
   s.braking = inp.brake || (inp.throttle < 0 && s.car.v > 5) || (inp.throttle > 0 && s.car.v < -5);
   const SUB = 4, h = dt / SUB;
   for (let i = 0; i < SUB; i++) {
