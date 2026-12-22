@@ -242,10 +242,14 @@ export function drawScene(ctx, level, state, view, t) {
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
+  // geri vites yörünge çizgileri (geri görüş kamerası gibi): sonu çarpışmaysa sarı → kırmızı
+  if (state.guide) drawGuide(g, state.guide, t);
   // oyuncu
   const c = state.car, b = carBox(c);
   if (atlasReady) blitCar(g, b, 'player', state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
   else { g.save(); g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a); g.fillStyle = '#e63946'; g.fillRect(-16, -32, 32, 64); g.restore(); }
+  // park sensörü çubukları
+  if (state.sensor) drawSensor(g, c, state.sensor, t);
   // kıvılcımlar
   for (const p of state.sparks) { g.fillStyle = p.life > 0.6 ? '#fff6b0' : p.life > 0.3 ? '#ffb02e' : '#d9541e'; g.fillRect(Math.round(p.x / PX), Math.round(p.y / PX), 2, 2); }
   // ekrana: yumuşatmasız büyüt (sanat pikseli < 1,5 cihaz pikseliyse yumuşat, titreşmesin)
@@ -275,4 +279,35 @@ export function pixelArrow() {
   g.fillStyle = '#0d3b20'; each((x, y) => g.fillRect(x - 1, y - 1, 3, 3));
   g.fillStyle = '#5cf08f'; each((x, y) => g.fillRect(x, y, 1, 1));
   return (arrowCanvas = c);
+}
+
+const SENS_COL = ['', '#5cf08f', '#ffd34d', '#ff4d5a'];
+function drawSensor(g, c, sens, t) {
+  const x = Math.round(c.x / PX), y = Math.round(c.y / PX), half = 33, w = 28;
+  g.save(); g.translate(x, y); g.rotate(c.a);
+  for (const [side, L] of [[-1, sens.frontL], [1, sens.rearL]]) {
+    if (!L || (L === 3 && Math.floor(t * 10) % 2)) continue;
+    g.fillStyle = SENS_COL[L];
+    for (let k = 0; k < L; k++) {
+      const bw = Math.round(w * (1 - k * 0.2)), off = half + 3 + k * 4;
+      g.fillRect(-Math.floor(bw / 2), side < 0 ? -off - 2 : off, bw, 2);
+    }
+  }
+  g.restore();
+}
+function drawGuide(g, p, t) {
+  const n = p.left.length;
+  for (const arr of [p.left, p.right]) arr.forEach(([wx, wy], i) => {
+    const fromEnd = n - 1 - i;
+    g.fillStyle = p.hit && fromEnd < 4 ? '#ff4d5a' : p.hit && fromEnd < 9 ? '#ffd34d' : '#5cf08f';
+    g.globalAlpha = 1 - (i / Math.max(n, 1)) * 0.45;
+    g.fillRect(Math.round(wx / PX) - 1, Math.round(wy / PX) - 1, 2, 2);
+  });
+  // enine mesafe çizgileri (her ~36 birimde)
+  for (let i = 5; i < n; i += 6) {
+    const [ax, ay] = p.left[i], [bx, by] = p.right[i], steps = 10;
+    g.fillStyle = '#ffffff'; g.globalAlpha = 0.6;
+    for (let k = 0; k <= steps; k++) g.fillRect(Math.round((ax + (bx - ax) * k / steps) / PX), Math.round((ay + (by - ay) * k / steps) / PX), 1, 1);
+  }
+  g.globalAlpha = 1;
 }

@@ -15,13 +15,13 @@
     <p class="total" id="total"></p>
     <div id="levels" class="grid"></div>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.3 · 10 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.4 · 10 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
 
   <header id="hud" hidden>
     <button id="btn-menu" class="ic-btn" aria-label="Menü"></button>
     <div class="mid"><div id="lvlname"></div><div class="row"><span id="hits"></span><span id="time"></span></div></div>
-    <button id="btn-restart" class="ic-btn" aria-label="Yeniden başlat"></button>
+    <div class="right"><button id="btn-sound" class="ic-btn" aria-label="Ses"></button><button id="btn-restart" class="ic-btn" aria-label="Yeniden başlat"></button></div>
     <div id="hint"></div>
   </header>
 
@@ -37,6 +37,7 @@
     </div>
   </div></section>
 
+  <div id="slam" hidden></div>
   <nav id="controls" hidden>
     <div class="side"><button class="pad" data-k="left" aria-label="Sola"></button><button class="pad" data-k="right" aria-label="Sağa"></button></div>
     <div class="side"><button class="pad rev" data-k="down" aria-label="Geri"></button><button class="pad gas" data-k="up" aria-label="Gaz"></button></div>

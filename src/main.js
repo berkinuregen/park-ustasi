@@ -7,6 +7,9 @@ import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from 
 import { corners } from './geom.js';
 import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX } from './render.js';
 import { ic } from './icons.js';
+import { sensorDistances, sensorLevel, reversePath } from './sensor.js';
+import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
+import { CAR } from './car.js';
 import { Input } from './input.js';
 import { loadProgress, saveStars, isUnlocked } from './progress.js';
 
@@ -16,7 +19,8 @@ const input = new Input();
 const isTouch = matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch', isTouch);
 
-let level = null, state = null, view = { scale: 1, ox: 0, oy: 0 }, screen = 'menu', last = 0, clock = 0;
+let level = null, state = null, view = { scale: 1, ox: 0, oy: 0, shake: 0, flash: 0, flashColor: '#fff' }, screen = 'menu', last = 0, clock = 0;
+let confetti = [];
 
 // ---------- düzen
 function layout() {
@@ -67,7 +71,7 @@ addEventListener('resize', layout);
 
 // ---------- menü
 function showMenu() {
-  screen = 'menu';
+  screen = 'menu'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true;
   const prog = loadProgress();
   $('#levels').innerHTML = LEVELS.map(l => {
     const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id);
@@ -91,10 +95,11 @@ function setScreen(name) {
 // ---------- oyun
 function start(id) {
   level = LEVELS.find(l => l.id === id);
-  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, skids: [], sparks: [], braking: false, done: false, hint: null };
+  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null, guide: null };
+  confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
-  $('#hint').textContent = level.hint;
+  $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde</span>`;
   $('#hint').classList.remove('fade'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
   screen = 'game'; layout(); setScreen('game'); updateHud();
 }
@@ -105,8 +110,9 @@ function updateHud() {
 }
 
 function bump() {
-  state.hits++; state.cooldown = 0.6; state.flash = 0.25;
-  navigator.vibrate?.(60);
+  state.hits++; state.cooldown = 0.6; state.flash = 0.25; state.freeze = 0.07;
+  view.shake = 9; view.flash = 0.35; view.flashColor = '#ff3b30';
+  sfx.crash(); navigator.vibrate?.(60);
   const b = carBox(state.car);
   for (const [x, y] of corners(b)) for (let i = 0; i < 4; i++) state.sparks.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 1 });
   if (state.hits >= MAX_HITS) finish(false);
@@ -124,12 +130,18 @@ function finish(ok) {
   const hasNext = ok && LEVELS.some(l => l.id === level.id + 1);
   $('#res-next').hidden = !hasNext;
   $('#res-done').hidden = !(ok && !hasNext);
-  if (ok) navigator.vibrate?.([30, 40, 30]);
-  setTimeout(() => setScreen('result'), ok ? 450 : 250);
+  engineUpdate(false, 0); state.sensor = null; state.guide = null;
+  if (ok) {
+    navigator.vibrate?.([30, 40, 30]); sfx.park(); slam('PARK!', '#5cf08f');
+    view.flash = 0.5; view.flashColor = '#ffffff'; burst(innerWidth / 2, innerHeight * 0.42, 90);
+    for (let i = 0; i < stars; i++) setTimeout(() => sfx.star(i), 1000 + i * 260);
+  } else { sfx.fail(); slam('KAZA!', '#ff4d5a'); }
+  setTimeout(() => { if (state?.done) { $('#slam').hidden = true; setScreen('result'); } }, ok ? 900 : 700);
 }
 
 function update(dt) {
   const s = state; if (!s || s.done) return;
+  if (s.freeze > 0) { s.freeze -= dt; return; } // çarpışmada kısa donma: darbe hissi
   s.time += dt; s.cooldown -= dt; s.flash -= dt;
   const inp = input.read();
   s.braking = inp.brake || (inp.throttle < 0 && s.car.v > 5) || (inp.throttle > 0 && s.car.v < -5);
@@ -149,6 +161,19 @@ function update(dt) {
   }
   for (const p of s.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2; }
   s.sparks = s.sparks.filter(p => p.life > 0);
+  // vites: geri vitese geçiş sesi
+  const goingBack = s.car.v < -1 || (inp.throttle < 0 && s.car.v < 5);
+  if (goingBack && !s.wasBack) sfx.gear(); s.wasBack = goingBack;
+  // park sensörü: gidilen yöndeki tampon biplesin
+  const d = sensorDistances(level, s.car);
+  s.sensor = { frontL: sensorLevel(d.front), rearL: sensorLevel(d.rear) };
+  const moving = Math.abs(s.car.v) > 2 || inp.throttle !== 0;
+  const L = !moving ? 0 : goingBack ? s.sensor.rearL : s.sensor.frontL;
+  s.beepT -= dt;
+  if (L && s.beepT <= 0) { sfx.beep(L); s.beepT = L === 3 ? 0.11 : L === 2 ? 0.24 : 0.48; }
+  // geri vites yörünge çizgileri: tekerleklerin şu anki açısıyla
+  s.guide = goingBack ? reversePath(level, s.car, s.car.steer / CAR.maxSteer) : null;
+  engineUpdate(true, s.car.v);
   // park: yeşil alanda durunca dolan çubuk
   if (isParked(level, s.car)) { s.parkProgress = Math.min(1, s.parkProgress + dt / 0.6); if (s.parkProgress >= 1) finish(true); }
   else s.parkProgress = inSpot(level, s.car) ? s.parkProgress * 0.9 : 0;
@@ -159,13 +184,31 @@ function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; clock += dt;
   if (screen === 'game') update(dt);
   ctx.fillStyle = '#101317'; ctx.fillRect(0, 0, innerWidth, innerHeight);
-  if (level && screen === 'game') { updateCamera(dt); drawScene(ctx, level, state, view, clock); drawTargetArrow(); }
+  if (level && screen === 'game') {
+    updateCamera(dt);
+    if (view.shake > 0.3) { view.ox += Math.round((Math.random() - 0.5) * view.shake * 2); view.oy += Math.round((Math.random() - 0.5) * view.shake * 2); view.shake *= Math.exp(-dt * 14); } else view.shake = 0;
+    drawScene(ctx, level, state, view, clock); drawTargetArrow();
+  }
   else drawMenuBg(ctx, LEVELS[LEVELS.length - 1], innerWidth, innerHeight, clock, view.dpr);
+  // ekran flaşı ve pixel konfeti (ekran uzayında)
+  if (view.flash > 0) { ctx.globalAlpha = Math.min(1, view.flash) * 0.6; ctx.fillStyle = view.flashColor; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalAlpha = 1; view.flash -= dt * 2.2; }
+  for (const p of confetti) { p.vy += 900 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, (Math.floor(p.life * 12) & 1) ? p.s : Math.max(2, p.s >> 1)); }
+  confetti = confetti.filter(p => p.life > 0 && p.y < innerHeight + 20);
   requestAnimationFrame(frame);
 }
 
+const CONF = ['#ffd34d', '#5cf08f', '#ff4d5a', '#4da3ff', '#ffffff', '#ff8fd0'];
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 250 + Math.random() * 520; confetti.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 380, s: 4 + 2 * Math.floor(Math.random() * 3), c: CONF[i % CONF.length], life: 1.6 + Math.random() }); }
+}
+function slam(text, color) {
+  const el = $('#slam'); el.textContent = text; el.style.color = color; el.hidden = false;
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+
 const stars = (n, px) => Array.from({ length: 3 }, (_, i) => ic('star', i < n ? '#ffd34d' : '#00000030', px, i < n ? undefined : null)).join('');
-const starsHtml = stars;
+// sonuç ekranında yıldızlar sırayla 'pat' diye gelir
+const starsHtml = (n, px) => Array.from({ length: 3 }, (_, i) => `<span class="pop" style="animation-delay:${0.1 + i * 0.26}s">${ic('star', i < n ? '#ffd34d' : '#00000040', px, i < n ? undefined : null)}</span>`).join('');
 
 // ---------- düğmeler
 $('#btn-menu').onclick = showMenu;
@@ -183,6 +226,11 @@ addEventListener('keydown', e => {
 input.bindTouch($('#controls'));
 // pixel ikonlar
 $('#btn-menu').innerHTML = ic('menu', '#fff', 4); $('#btn-restart').innerHTML = ic('restart', '#fff', 3);
+const soundIcon = () => { $('#btn-sound').innerHTML = ic(isMuted() ? 'mute' : 'sound', isMuted() ? '#8a929c' : '#fff', 3); };
+$('#btn-sound').onclick = () => { setMuted(!isMuted()); soundIcon(); };
+soundIcon();
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, unlock, { passive: true });
+document.addEventListener('click', e => { if (e.target.closest('button')) sfx.click(); });
 for (const [k, n, c] of [['left', 'left', '#fff'], ['right', 'right', '#fff'], ['down', 'rev', '#fff'], ['up', 'up', '#fff']]) $(`.pad[data-k="${k}"]`).innerHTML = ic(n, c, 6);
 $('#res-next').innerHTML = `Sonraki ${ic('next', '#fff', 3)}`;
 onArtReady(() => {}); // görseller yüklenince sahne kendini yeniler (önbellek anahtarı)
