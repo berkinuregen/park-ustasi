@@ -6,8 +6,9 @@ import { LEVELS } from './levels.js';
 import { generate } from './gen.js';
 import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
 import { corners } from './geom.js';
-import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, drawPlayerPreview } from './render.js';
-import { COLORS, MODELS, saveLook, swatch, colorOf } from './garage.js';
+import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, drawPlayerPreview, carThumb } from './render.js';
+import { COLORS, CARS, RARITY, saveLook, swatch, colorOf, carById, loadWallet, levelReward, addCoins, pull, PULL_COST } from './garage.js';
+import { drawGacha, T_OPEN } from './gacha.js';
 import { ic } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
@@ -61,6 +62,7 @@ function showMenu() {
   }).join('');
   const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
   $('#total').innerHTML = `${ic('star', '#ffd34d', 3)} ${total} / ${LEVELS.length * 3}`;
+  $('#coins').innerHTML = coinsHtml(loadWallet().coins);
   setScreen('menu');
 }
 let menuPage = null;
@@ -73,20 +75,64 @@ function showGarage() {
   screen = 'garage'; setScreen('garage'); renderGarage();
 }
 function renderGarage() {
-  const L = playerLook(), c = colorOf(L.color);
-  $('#gname').textContent = `${MODELS.find(m => m.id === L.model).name} · ${c.name}`;
-  $('#gmodels').innerHTML = MODELS.map(m => `<button class="gmodel ${m.id === L.model ? 'on' : ''}" data-m="${m.id}">${m.name}${m.id === 'melocar' ? '<span class="new">YENİ · neon</span>' : ''}</button>`).join('');
+  const L = playerLook(), c = colorOf(L.color), def = carById(L.model), w = loadWallet();
+  $('#gname').innerHTML = `<span style="color:${RARITY[def.rarity].color}">${def.name}</span>${def.paint ? ' · ' + c.name : ''}`;
+  $('#gcount').textContent = `Koleksiyon: ${w.owned.length} / ${CARS.length} araba`;
+  $('#gmodels').innerHTML = CARS.map(m => {
+    const own = w.owned.includes(m.id), rc = RARITY[m.rarity].color;
+    return own
+      ? `<button class="gmodel ${m.id === L.model ? 'on' : ''}" data-m="${m.id}" style="--rc:${rc}"><img alt="" src="${carThumb(m.id, m.paint ? L.color : 'red')}">${m.name}</button>`
+      : `<button class="gmodel locked" disabled style="--rc:${rc}"><span class="q">?</span>${RARITY[m.rarity].name}</button>`;
+  }).join('');
+  $('#gcolors').hidden = !def.paint;
   $('#gcolors').innerHTML = COLORS.map(k => `<button class="gcol ${k.id === L.color ? 'on' : ''}" data-c="${k.id}" style="background:${swatch(k)}" aria-label="${k.name}"></button>`).join('');
-  onArtReady(() => drawPlayerPreview($('#gprev')));
+  onArtReady(() => { drawPlayerPreview($('#gprev')); if (!$('#gmodels img')?.src.startsWith('data')) renderGarage(); });
 }
 function changeLook(patch) { const L = { ...playerLook(), ...patch }; setPlayerLook(L); saveLook(L); sfx.click?.(); renderGarage(); }
 $('#gmodels').addEventListener('click', e => { const b = e.target.closest('.gmodel'); if (b) changeLook({ model: b.dataset.m }); });
 $('#gcolors').addEventListener('click', e => { const b = e.target.closest('.gcol'); if (b) changeLook({ color: b.dataset.c }); });
 $('#btn-garage').onclick = showGarage;
+
+// ---------- kapsül (gacha)
+let gacha = null; // { t, res } çekiliş animasyonu
+function coinsHtml(n) { return `${ic('coin', '#ffd34d', 3)} ${n}`; }
+function showGacha() { screen = 'gacha'; gacha = null; setScreen('gacha'); renderGacha(); }
+function renderGacha() {
+  const w = loadWallet(), busy = gacha && !gacha.revealed;
+  $('#ga-coins').innerHTML = coinsHtml(w.coins);
+  const b = $('#ga-pull'); b.innerHTML = `Çek · ${ic('coin', '#fff', 3)} ${PULL_COST}`; b.disabled = busy || w.coins < PULL_COST;
+  if (!gacha) { $('#ga-rar').textContent = ''; $('#ga-name').textContent = w.coins < PULL_COST ? `Bölüm bitirerek coin kazan` : 'Bir kapsül çek!'; }
+}
+function gachaReveal() {
+  const r = gacha.res, R = RARITY[r.rarity];
+  $('#ga-rar').innerHTML = `<span style="color:${R.color}">${R.name.toLocaleUpperCase('tr')}!</span>`;
+  $('#ga-name').innerHTML = r.dup ? `${r.car.name} · kopya: ${ic('coin', '#ffd34d', 2)} +${r.refund}` : `${r.car.name} · <span style="color:#5cf08f">YENİ!</span>`;
+  sfx.reveal(r.rarity); if (r.rarity === 'epic' || r.rarity === 'legend') { burst(innerWidth / 2, innerHeight * 0.4, r.rarity === 'legend' ? 120 : 70); view.flash = 0.4; view.flashColor = R.color; }
+  renderGacha();
+}
+$('#ga-pull').onclick = () => {
+  const r = pull(); if (!r) return renderGacha();
+  const def = r.car, col = def.paint ? playerLook().color : 'red';
+  gacha = { t: 0, res: { ...r, color: RARITY[r.rarity].color, sprite: null }, revealed: false, rattles: 0 };
+  onArtReady(() => { const im = new Image(); im.src = carThumb(def.id, col); im.onload = () => { if (gacha) gacha.res.sprite = im; }; });
+  $('#ga-rar').textContent = ''; $('#ga-name').textContent = '...'; renderGacha();
+};
+$('#ga-garage').onclick = () => { const r = gacha?.res; if (r && !r.dup) changeLook({ model: r.car.id }); showGarage(); };
+$('#ga-back').onclick = showMenu;
+$('#btn-gacha').onclick = showGacha;
+function tickGacha(dt) {
+  if (gacha) {
+    gacha.t += dt;
+    if (gacha.t > 0.4 && gacha.t < T_OPEN && Math.floor((gacha.t - 0.4) / 0.12) > gacha.rattles) sfx.rattle(gacha.rattles++);
+    if (!gacha.revealed && gacha.t >= T_OPEN) { gacha.revealed = true; gachaReveal(); }
+  }
+  drawGacha($('#ga-stage'), clock, gacha ? gacha.t : null, gacha?.res);
+}
 $('#g-done').onclick = showMenu;
 
 function setScreen(name) {
-  for (const id of ['menu', 'hud', 'result', 'garage', 'replay']) $('#' + id).hidden = true;
+  for (const id of ['menu', 'hud', 'result', 'garage', 'replay', 'gacha']) $('#' + id).hidden = true;
+  if (name === 'gacha') $('#gacha').hidden = false;
   if (name === 'replay') $('#replay').hidden = false;
   if (name === 'garage') $('#garage').hidden = false;
   $('#controls').hidden = name !== 'game';
@@ -125,7 +171,14 @@ function finish(ok) {
   state.done = true; state.rec.push(snap(state));
   const stars = ok ? starsFor(state.hits, state.time, level.par) : 0;
   state.result = { ok, stars, time: state.time, hits: state.hits }; state.video = null;
+  const prevStars = loadProgress().stars[level.id] ?? 0;
   if (ok) saveStars(level.id, stars);
+  $('#res-coins').innerHTML = '';
+  if (ok) {
+    const rw = levelReward(prevStars, stars), w = addCoins(rw.total);
+    $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +${rw.total} <span class="gnote">(${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}) · toplam ${w.coins}</span>`;
+    for (let i = 0; i < 4; i++) setTimeout(() => sfx.coin(i), 1900 + i * 90);
+  }
   $('#res-title').textContent = ok ? 'Park edildi!' : 'Araba hasar gördü';
   $('#res-stars').innerHTML = ok ? starsHtml(stars, 7) : '';
   $('#res-info').textContent = ok
@@ -192,6 +245,7 @@ function frame(ts) {
     if (view.shake > 0.3) { view.ox += Math.round((Math.random() - 0.5) * view.shake * 2); view.oy += Math.round((Math.random() - 0.5) * view.shake * 2); view.shake *= Math.exp(-dt * 14); } else view.shake = 0;
     drawScene(ctx, level, state, view, clock); drawTargetArrow();
   }
+  else if (screen === 'gacha') { drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr); tickGacha(dt); }
   else if (screen === 'replay' && replay) {
     replay.t += dt; if (replay.t > replay.sim.duration + 1.5) replay.t = 0;
     const st = replay.sim.at(replay.t);

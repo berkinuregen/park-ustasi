@@ -14,17 +14,29 @@
     <h2 class="gtitle">Garaj</h2>
     <canvas id="gprev" class="gprev" width="600" height="320"></canvas>
     <p id="gname" class="gname"></p>
+    <p class="gcount" id="gcount"></p>
     <div id="gmodels" class="gmodels"></div>
     <div id="gcolors" class="gcolors"></div>
     <div class="btns"><button id="g-done" class="primary">Tamam</button></div>
   </section>
+  <section id="gacha" class="panel" hidden>
+    <h2 class="gtitle">Şans Kapsülü</h2>
+    <p class="coins big" id="ga-coins"></p>
+    <canvas id="ga-stage" class="gstage" width="600" height="600"></canvas>
+    <p id="ga-rar" class="ga-rar"></p>
+    <p id="ga-name" class="gname"></p>
+    <div class="btns"><button id="ga-pull" class="primary"></button></div>
+    <div class="btns"><button id="ga-garage">Garaja git</button><button id="ga-back">Geri</button></div>
+    <p class="ga-rates">Yaygın %60 · Nadir %27 · Epik %10 · Efsane %3<br>10 çekilişte en az 1 Epik · kopya araba coin olarak geri döner</p>
+  </section>
   <section id="menu" class="panel" hidden>
     <div class="logo"><span class="p">P</span><div><h1>Park Ustası</h1><p>Çokobik Games</p></div></div>
-    <div class="toprow"><p class="total" id="total"></p><button id="btn-garage" class="garage-btn">Garaj</button></div>
+    <div class="toprow"><p class="total" id="total"></p><p class="coins" id="coins"></p></div>
+    <div class="toprow"><button id="btn-garage" class="garage-btn">Garaj</button><button id="btn-gacha" class="garage-btn gacha-btn">Kapsül</button></div>
     <div id="levels" class="grid"></div>
     <div class="pager"><button id="pg-prev" class="pg px" aria-label="Önceki"></button><span id="pg-label"></span><button id="pg-next" class="pg px" aria-label="Sonraki"></button></div>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.10 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.11 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
 
   <header id="hud" hidden>
@@ -48,6 +60,7 @@
     <h2 id="res-title"></h2>
     <div id="res-stars" class="stars"></div>
     <p id="res-info"></p>
+    <p id="res-coins" class="res-coins"></p>
     <div class="btns">
       <button id="res-replay" class="replay-btn">Tekrarı izle</button>
       <button id="res-retry">Yeniden oyna</button>

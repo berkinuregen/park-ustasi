@@ -14,11 +14,74 @@ export const COLORS = [
   { id: 'black', name: 'Siyah', h: 230, s: 0.12, tone: 'dark' },
   { id: 'white', name: 'Beyaz', h: 210, s: 0.1, tone: 'light' },
 ];
-export const MODELS = [{ id: 'sport', name: 'Spor' }, { id: 'melocar', name: 'Melocar' }];
+// Arabalar. sprite: atlas anahtarı; paint: renk seçilebilir mi; gacha: kapsülden çıkar mı. Hepsi aynı boyda ve aynı sürüşte.
+export const RARITY = {
+  common: { name: 'Yaygın', color: '#b9c2cc', rate: 0.6, refund: 10 },
+  rare: { name: 'Nadir', color: '#4da3ff', rate: 0.27, refund: 25 },
+  epic: { name: 'Epik', color: '#c56bff', rate: 0.1, refund: 60 },
+  legend: { name: 'Efsane', color: '#ffd34d', rate: 0.03, refund: 150 },
+};
+export const CARS = [
+  { id: 'sport', name: 'Spor', sprite: 'player', rarity: 'epic', paint: true, start: true },
+  { id: 'melocar', name: 'Melocar', melo: true, rarity: 'legend', paint: true, start: true },
+  { id: 'sedan', name: 'Sedan', sprite: 'p_sedan', rarity: 'common', paint: true, gacha: true },
+  { id: 'hatchback', name: 'Hatchback', sprite: 'p_hatchback', rarity: 'common', paint: true, gacha: true },
+  { id: 'coupe', name: 'Coupe', sprite: 'p_coupe', rarity: 'common', paint: true, gacha: true },
+  { id: 'wagon', name: 'Station', sprite: 'p_wagon', rarity: 'common', paint: true, gacha: true },
+  { id: 'van', name: 'Van', sprite: 'p_van', rarity: 'common', paint: true, gacha: true },
+  { id: 'suv', name: 'SUV', sprite: 'p_suv', rarity: 'common', paint: true, gacha: true },
+  { id: 'pickup', name: 'Pikap', sprite: 'p_pickup', rarity: 'common', paint: true, gacha: true },
+  { id: 'minivan', name: 'Minivan', sprite: 'p_minivan', rarity: 'common', paint: true, gacha: true },
+  { id: 'taxi', name: 'Taksi', sprite: 'p_taxi', rarity: 'rare', paint: false, gacha: true },
+  { id: 'police', name: 'Polis', sprite: 'p_police', rarity: 'rare', paint: false, gacha: true, siren: true },
+  { id: 'luxury', name: 'Lüks', sprite: 'p_luxury', rarity: 'rare', paint: true, gacha: true },
+  { id: 'muscle', name: 'Muscle', sprite: 'p_muscle', rarity: 'epic', paint: true, gacha: true },
+  { id: 'supercar', name: 'Süper Araba', sprite: 'p_supercar', rarity: 'epic', paint: true, gacha: true },
+  { id: 'goldmelo', name: 'Altın Melocar', melo: true, gold: true, rarity: 'legend', paint: false, gacha: true },
+];
+export const carById = id => CARS.find(c => c.id === id) ?? CARS[0];
+export const GOLD = { id: 'gold', name: 'Altın', h: 44, s: 0.95, tone: 'gold' };
+// Geriye uyum: garajda model düğmeleri
+export const MODELS = CARS;
 
 export function loadLook() {
-  try { const l = JSON.parse(localStorage.getItem(KEY) || '{}'); return { model: MODELS.some(m => m.id === l.model) ? l.model : 'sport', color: COLORS.some(c => c.id === l.color) ? l.color : 'pink' }; }
+  try { const l = JSON.parse(localStorage.getItem(KEY) || '{}'); return { model: CARS.some(m => m.id === l.model) ? l.model : 'sport', color: COLORS.some(c => c.id === l.color) ? l.color : 'pink' }; }
   catch { return { model: 'sport', color: 'pink' }; }
+}
+
+// ---------- cüzdan: coin, sahip olunan arabalar, garanti sayacı
+const WKEY = 'park-ustasi.cuzdan', PULL = 100, PITY = 10;
+export const PULL_COST = PULL;
+export function loadWallet() {
+  let w; try { w = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch { w = null; }
+  if (!w) w = { coins: 150, owned: [], pity: 0, pulls: 0 }; // hoş geldin hediyesi
+  for (const c of CARS) if (c.start && !w.owned.includes(c.id)) w.owned.push(c.id);
+  return w;
+}
+export function saveWallet(w) { localStorage.setItem(WKEY, JSON.stringify(w)); }
+export function addCoins(n) { const w = loadWallet(); w.coins += n; saveWallet(w); return w; }
+
+// Bölüm ödülü: başarı + yıldız + ilk bitiriş + yeni yıldız
+export function levelReward(prevStars, stars) {
+  const parts = [['Park', 10], ['Yıldız', 5 * stars]];
+  if (!prevStars) parts.push(['İlk kez', 20]);
+  if (stars > prevStars) parts.push(['Yeni yıldız', 10 * (stars - prevStars)]);
+  return { total: parts.reduce((a, [, v]) => a + v, 0), parts };
+}
+
+// Kapsül çek: rnd() 0..1 (test için verilebilir). Yeterli coin yoksa null.
+export function pull(rnd = Math.random) {
+  const w = loadWallet(); if (w.coins < PULL) return null;
+  w.coins -= PULL; w.pulls++; w.pity++;
+  let r = rnd(), rar = 'common';
+  for (const k of ['legend', 'epic', 'rare']) { if (r < RARITY[k].rate) { rar = k; break; } r -= RARITY[k].rate; }
+  if (w.pity >= PITY && (rar === 'common' || rar === 'rare')) rar = 'epic'; // garanti
+  if (rar === 'epic' || rar === 'legend') w.pity = 0;
+  const pool = CARS.filter(c => c.gacha && c.rarity === rar), car = pool[Math.floor(rnd() * pool.length)];
+  const dup = w.owned.includes(car.id), refund = dup ? RARITY[rar].refund : 0;
+  if (dup) w.coins += refund; else w.owned.push(car.id);
+  saveWallet(w);
+  return { car, rarity: rar, dup, refund, wallet: w };
 }
 export function saveLook(look) { localStorage.setItem(KEY, JSON.stringify(look)); }
 export const colorOf = id => COLORS.find(c => c.id === id) ?? COLORS[0];
@@ -31,7 +94,7 @@ function hsl(h, s, l) { // → [r,g,b] 0-255
 const hex = ([r, g, b]) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 // Rengin 5 tonu: k = -2 (en koyu) .. +2 (en açık)
 export function shade(c, k) {
-  const L0 = c.tone === 'dark' ? 0.2 : c.tone === 'light' ? 0.82 : 0.52, st = c.tone === 'dark' ? 0.08 : c.tone === 'light' ? 0.07 : 0.13;
+  const L0 = c.tone === 'dark' ? 0.2 : c.tone === 'light' ? 0.82 : c.tone === 'gold' ? 0.56 : 0.52, st = c.tone === 'dark' ? 0.08 : c.tone === 'light' ? 0.07 : c.tone === 'gold' ? 0.16 : 0.13;
   return hsl(c.h, c.s, Math.max(0.04, Math.min(0.96, L0 + k * st)));
 }
 export const swatch = c => hex(shade(c, 0));
@@ -69,7 +132,7 @@ export function melocarCanvas(c) {
   const S = [-2, -1, 0, 1, 2].map(k => shade(c, k)), [K2, K1, B0, L1, L2] = S;
   const ink = [14, 14, 18], tire = [28, 28, 32], tireHi = [70, 72, 80], rim = [150, 156, 166];
   const glass = [22, 30, 44], glassHi = [110, 160, 210], glassLo = [40, 54, 76];
-  const stripe = c.tone === 'light' || c.id === 'yellow' ? [26, 26, 30] : [245, 245, 250];
+  const stripe = c.tone === 'gold' ? [40, 30, 10] : c.tone === 'light' || c.id === 'yellow' ? [26, 26, 30] : [245, 245, 250];
   // gövde
   for (let y = 0; y < H; y++) {
     const hw = halfW(y);
@@ -123,4 +186,4 @@ export function melocarCanvas(c) {
 }
 
 // Neon alt ışık rengi: gövdeyle zıt düşsün
-export const glowColor = c => (c.h > 280 || c.h < 20) && !c.tone ? '#3cf2ff' : '#ff4fd8';
+export const glowColor = c => c.tone === 'gold' ? '#ffe27a' : (c.h > 280 || c.h < 20) && !c.tone ? '#3cf2ff' : '#ff4fd8';

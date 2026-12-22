@@ -40,6 +40,9 @@ export const sfx = {
   park() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, { vol: 0.12, at: i * 0.09 })); tone(1568, 0.3, { vol: 0.08, at: 0.38, type: 'triangle' }); },
   star(i) { tone(988 + i * 196, 0.12, { vol: 0.1 }); tone(1976 + i * 392, 0.18, { vol: 0.05, at: 0.04, type: 'triangle' }); },
   fail() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.18, { vol: 0.11, at: i * 0.12, type: 'square' })); },
+  coin(i = 0) { tone(1320 + i * 60, 0.05, { vol: 0.07 }); tone(1760 + i * 80, 0.09, { vol: 0.06, at: 0.05 }); },
+  rattle(i) { noise(0.04, { vol: 0.08 + i * 0.01, cutoff: 3000 }); tone(500 + i * 40, 0.03, { vol: 0.04 }); },
+  reveal(rar) { const n = { common: 2, rare: 3, epic: 4, legend: 6 }[rar] ?? 2; for (let i = 0; i < n; i++) tone(660 * Math.pow(1.26, i), 0.14, { vol: 0.1, at: i * 0.08, type: i === n - 1 ? 'triangle' : 'square' }); },
   start() { tone(392, 0.08, { vol: 0.08 }); tone(784, 0.12, { vol: 0.08, at: 0.1 }); },
 };
 

@@ -5,7 +5,7 @@
 import SPR from './sprites.json';
 import { toLocal, corners } from './geom.js';
 import { carBox } from './car.js';
-import { loadLook, colorOf, recolor, melocarCanvas, glowColor } from './garage.js';
+import { loadLook, colorOf, recolor, melocarCanvas, glowColor, carById, GOLD } from './garage.js';
 
 export const PX = 4 / 3;
 
@@ -64,35 +64,41 @@ const atlas = new Image(); let atlasReady = false; const readyCbs = [];
 atlas.onload = () => { atlasReady = true; readyCbs.splice(0).forEach(f => f()); };
 atlas.src = 'sprites/cars.png';
 export const onArtReady = f => (atlasReady ? f() : readyCbs.push(f));
-const PARKED = Object.keys(SPR).filter(k => k !== 'player');
+const PARKED = Object.keys(SPR).filter(k => k !== 'player' && !k.startsWith('p_'));
 const spriteCache = new Map();
 let look = loadLook();
 // Garajda seçim değişince oyuncu sprite'larını yeniden üret
 export function setPlayerLook(l) { look = { ...l }; for (const k of [...spriteCache.keys()]) if (k.startsWith('player:')) spriteCache.delete(k); }
 export const playerLook = () => look;
+export const carThumb = (id, color) => (atlasReady ? spriteCanvas(`car:${id}:${color}`).toDataURL() : '');
 // Garaj önizlemesi: oyuncu arabasını tuvale tam sayı ölçekle, ortalı ve hafif gölgeli çiz
-export function drawPlayerPreview(cv) {
+export function drawPlayerPreview(cv, id = look.model, color = look.color) {
   const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
-  if (!atlasReady && look.model !== 'melocar') return;
-  const spr = spriteCanvas('player'), sc = Math.max(1, Math.floor(Math.min(cv.width / (spr.height + 10), cv.height / (spr.width + 10))));
+  if (!atlasReady) return;
+  const nm = `car:${id}:${color}`, def = carById(id);
+  const spr = spriteCanvas(nm), sc = Math.max(1, Math.floor(Math.min(cv.width / (spr.height + 10), cv.height / (spr.width + 10))));
   g.save(); g.translate(cv.width / 2, cv.height / 2); g.rotate(Math.PI / 2);
-  if (look.model === 'melocar') { const gl = spriteCanvas('player', 'glow'); g.globalAlpha = 0.9; g.drawImage(gl, -gl.width * sc / 2, -gl.height * sc / 2, gl.width * sc, gl.height * sc); g.globalAlpha = 1; }
-  g.globalAlpha = 0.35; g.drawImage(spriteCanvas('player', 'shadow'), -spr.width * sc / 2 + 2 * sc, -spr.height * sc / 2 - 3 * sc, spr.width * sc, spr.height * sc); g.globalAlpha = 1;
+  if (def.melo) { const gl = spriteCanvas(nm, 'glow'); g.globalAlpha = 0.9; g.drawImage(gl, -gl.width * sc / 2, -gl.height * sc / 2, gl.width * sc, gl.height * sc); g.globalAlpha = 1; }
+  g.globalAlpha = 0.35; g.drawImage(spriteCanvas(nm, 'shadow'), -spr.width * sc / 2 + 2 * sc, -spr.height * sc / 2 - 3 * sc, spr.width * sc, spr.height * sc); g.globalAlpha = 1;
   g.drawImage(spr, -spr.width * sc / 2, -spr.height * sc / 2, spr.width * sc, spr.height * sc); g.restore();
 }
 function spriteCanvas(name, variant = 'base') {
   const key = name + ':' + variant; if (spriteCache.has(key)) return spriteCache.get(key);
   const c = document.createElement('canvas'); let g, sw, sh;
-  if (name === 'player' && look.model === 'melocar') {
-    const m = melocarCanvas(colorOf(look.color)); sw = c.width = m.width; sh = c.height = m.height; g = c.getContext('2d'); g.drawImage(m, 0, 0);
+  // 'player' → seçili araba; 'car:<id>:<renk>' → önizleme için herhangi bir araba
+  let carDef = null, colId = look.color;
+  if (name === 'player') carDef = carById(look.model);
+  else if (name.startsWith('car:')) { const [, id, col] = name.split(':'); carDef = carById(id); colId = col; }
+  if (carDef?.melo) {
+    const m = melocarCanvas(carDef.gold ? GOLD : colorOf(colId)); sw = c.width = m.width; sh = c.height = m.height; g = c.getContext('2d'); g.drawImage(m, 0, 0);
   } else {
-    const [sx, sy] = SPR[name]; [sw, sh] = SPR[name].slice(2); c.width = sw; c.height = sh; g = c.getContext('2d');
+    const key2 = carDef ? carDef.sprite : name, [sx, sy] = SPR[key2]; [sw, sh] = SPR[key2].slice(2); c.width = sw; c.height = sh; g = c.getContext('2d');
     g.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
-    if (name === 'player') recolor(g, sw, sh, colorOf(look.color));
+    if (carDef?.paint) recolor(g, sw, sh, colorOf(colId));
   }
   if (variant === 'glow') { // neon alt ışık: arabanın çevresinde 3 piksellik, dama desenli hale
     const src = g.getImageData(0, 0, sw, sh).data, P2 = 4, W2 = sw + P2 * 2, H2 = sh + P2 * 2, o = document.createElement('canvas'); o.width = W2; o.height = H2;
-    const og = o.getContext('2d'), im = og.createImageData(W2, H2), col = glowColor(colorOf(look.color)).match(/\w\w/g).map(h => parseInt(h, 16));
+    const og = o.getContext('2d'), im = og.createImageData(W2, H2), col = glowColor(carById(name === 'player' ? look.model : name.split(':')[1]).gold ? GOLD : colorOf(name === 'player' ? look.color : name.split(':')[2])).match(/\w\w/g).map(h => parseInt(h, 16));
     const solid = (x, y) => x >= 0 && y >= 0 && x < sw && y < sh && src[(y * sw + x) * 4 + 3] > 0;
     for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
       let dmin = 9; for (let dy = -P2; dy <= P2; dy++) for (let dx = -P2; dx <= P2; dx++) if (solid(x - P2 + dx, y - P2 + dy)) dmin = Math.min(dmin, Math.max(Math.abs(dx), Math.abs(dy)));
@@ -537,12 +543,19 @@ export function drawScene(ctx, level, state, view, t) {
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
   // oyuncu
   const c = state.car, b = carBox(c);
-  if (atlasReady && look.model === 'melocar') { // neon alt ışık, hafifçe nabız atar
+  const pdef = carById(look.model);
+  if (atlasReady && pdef.melo) { // neon alt ışık, hafifçe nabız atar
     const gl = spriteCanvas('player', 'glow'), x = Math.round(b.x / PX), y = Math.round(b.y / PX);
     g.save(); g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5); g.translate(x, y); g.rotate(b.a); g.drawImage(gl, -Math.floor(gl.width / 2), -Math.floor(gl.height / 2)); g.restore();
   }
   if (atlasReady) blitCar(g, b, 'player', state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
   else { g.save(); g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a); g.fillStyle = '#e63946'; g.fillRect(-16, -32, 32, 64); g.restore(); }
+  if (atlasReady && pdef.siren) { // polis tepe lambası: kırmızı/mavi yanıp söner
+    const on = Math.floor(t * 6) & 1, x = Math.round(b.x / PX), y = Math.round(b.y / PX);
+    g.save(); g.translate(x, y); g.rotate(b.a);
+    g.fillStyle = on ? '#ff3b4a' : '#5a1218'; g.fillRect(-6, -3, 5, 3); g.fillStyle = on ? '#1f3a8a' : '#4aa3ff'; g.fillRect(1, -3, 5, 3);
+    g.globalAlpha = 0.25; g.fillStyle = on ? '#ff3b4a' : '#4aa3ff'; g.fillRect(on ? -12 : 1, -8, 11, 13); g.restore();
+  }
   // park sensörü çubukları
   if (state.sensor) drawSensor(g, c, state.sensor, t);
   // kıvılcımlar
