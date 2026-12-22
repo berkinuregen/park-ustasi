@@ -9,7 +9,7 @@
 //   deco       çarpılmayan süs: tree, cart, barrier, light
 const P = Math.PI;
 import { lv } from './builder.js';
-import { generated } from './gen.js';
+import { generated, placePickups } from './gen.js';
 
 const HANDMADE = [
   // 1 — Düz gir. Market otoparkı, giriş bariyerinden dümdüz boş yere.
@@ -149,4 +149,4 @@ const HANDMADE = [
   }),
 ];
 
-export const LEVELS = [...HANDMADE, ...generated()];
+export const LEVELS = [...HANDMADE, ...generated()].map(placePickups);

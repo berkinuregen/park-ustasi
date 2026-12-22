@@ -73,7 +73,7 @@ export function transform(L, fx, fy) {
   if (!fx && !fy) return L;
   const X = x => (fx ? L.w - x : x), Y = y => (fy ? L.h - y : y), A = a => norm((fy ? P : 0) + (fy ? -1 : 1) * (fx ? -a : a));
   const t = o => { if (o.x != null) { o.x = X(o.x); o.y = Y(o.y); } if (o.a != null) o.a = A(o.a); if (o.x1 != null) { o.x1 = X(o.x1); o.x2 = X(o.x2); o.y1 = Y(o.y1); o.y2 = Y(o.y2); } };
-  for (const arr of [L.obstacles, L.lines, L.paint, L.deco]) arr.forEach(t);
+  for (const arr of [L.obstacles, L.lines, L.paint, L.deco, L.movers ?? []]) arr.forEach(t);
   t(L.spot); t(L.start);
   if (fy) for (const o of L.obstacles) if (o.awning) o.awning = false;
   return L;

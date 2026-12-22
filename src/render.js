@@ -6,6 +6,7 @@ import SPR from './sprites.json';
 import atlasUrl from './assets/cars.png';
 import { toLocal, corners } from './geom.js';
 import { carBox } from './car.js';
+import { moverPose } from './gen.js';
 import { loadLook, colorOf, recolor, melocarCanvas, glowColor, carById, GOLD } from './garage.js';
 
 export const PX = 4 / 3;
@@ -583,7 +584,7 @@ function nightMask(level, W, H) {
 
 const artCache = new Map();
 export function levelArt(level) {
-  const key = level.id + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
+  const key = level.id + (level.weather || '') + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
   const W = Math.round(level.w / PX), H = Math.round(level.h / PX);
   const R = new Raster(W, H), O = level.obstacles, D = level.deco ?? [], PT = level.paint ?? [];
   const each = (arr, type, f) => { for (const o of arr) if (o.type === type) f(R, o); };
@@ -657,6 +658,25 @@ export function drawScene(ctx, level, state, view, t) {
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
+  // yerdeki coinler: dönen pixel para (daha önce toplananlar soluk)
+  (level.pickups ?? []).forEach((pk, i) => {
+    if (state.got?.includes(i)) return;
+    const f = Math.floor(t * 7 + i * 2) % 4, wd = [8, 6, 3, 6][f], x = Math.round(pk.x / PX), y = Math.round(pk.y / PX) + (Math.floor(t * 3 + i) & 1) - 1, banked = state.banked?.has(i);
+    g.globalAlpha = banked ? 0.35 : 1;
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x - wd + 2, y + 9, wd * 2, 3);
+    if (!banked) { g.globalAlpha = 0.25 + 0.15 * (f & 1); g.fillStyle = '#ffe27a'; g.fillRect(x - 11, y - 11, 22, 22); g.globalAlpha = 1; }
+    g.fillStyle = '#5a3a04'; g.fillRect(x - wd - 1, y - 9, wd * 2 + 2, 19); g.fillRect(x - wd - 2, y - 7, wd * 2 + 4, 15);
+    g.fillStyle = '#ffd34d'; g.fillRect(x - wd, y - 8, wd * 2, 17); g.fillRect(x - wd - 1, y - 6, wd * 2 + 2, 13);
+    g.fillStyle = '#fff3b0'; g.fillRect(x - wd, y - 8, Math.max(1, wd - 2), 3);
+    if (wd > 3) { g.fillStyle = '#c99a1d'; g.fillRect(x - 1, y - 4, 3, 9); g.fillRect(x - 3, y - 4, 7, 2); }
+    if (f === 0 && !banked) { g.fillStyle = '#ffffff'; g.fillRect(x + wd + 2, y - 11, 2, 2); g.fillRect(x - wd - 4, y + 6, 1, 1); }
+    g.globalAlpha = 1;
+  });
+  // hareketli trafik
+  if (atlasReady && level.movers) level.movers.forEach((m, i) => {
+    const p = moverPose(m, state.mt?.[i] ?? m.ph + (state.time ?? 0));
+    blitCar(g, p, PARKED[m.skin % PARKED.length], p.mode === 'rev' ? 'reverse' : p.mode === 'stop' ? 'brake' : 'base');
+  });
   if (state.puffs) for (const p of state.puffs) { // egzoz dumanı
     const sz = 2 + Math.round((1 - p.life) * 5); g.globalAlpha = Math.min(0.7, p.life * 0.9); g.fillStyle = p.life > 0.5 ? '#c9ccd1' : '#9aa0a8';
     g.fillRect(Math.round(p.x / PX) - (sz >> 1), Math.round(p.y / PX) - (sz >> 1), sz, sz);

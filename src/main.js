@@ -5,11 +5,13 @@ pixelFont.load().then(f => document.fonts.add(f)).catch(() => {});
 import { LEVELS } from './levels.js';
 import { generate } from './gen.js';
 import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
-import { corners } from './geom.js';
+import { corners, obbOverlap, circleObbOverlap } from './geom.js';
+import { moverPose } from './gen.js';
+import { startMusic, unlockMusic, setMusicMuted, isMusicMuted } from './music.js';
 import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, drawPlayerPreview, carThumb } from './render.js';
 import { COLORS, CARS, RARITY, saveLook, swatch, colorOf, carById, loadWallet, levelReward, addCoins, pull, PULL_COST } from './garage.js';
 import { drawGacha, T_OPEN } from './gacha.js';
-import { loadDaily, describe as missionText, claimLogin, missionEvent, claimMission, claimable } from './missions.js';
+import { loadDaily, describe as missionText, claimLogin, missionEvent, claimMission, claimable, today } from './missions.js';
 import { ic } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
@@ -66,7 +68,7 @@ function showMenu() {
       <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
   }).join('');
   $('#total2').innerHTML = totalHtml(prog);
-  setScreen('menu');
+  setScreen('menu'); startMusic('menu');
 }
 const totalHtml = prog => `${ic('star', '#ffd34d', 3)} ${Object.values(prog.stars).reduce((a, b) => a + b, 0)} / ${LEVELS.length * 3}`;
 // Sıradaki bölüm: açık olanlardan ilk yıldızsızı (yoksa en sonuncusu)
@@ -85,6 +87,11 @@ function showHome() {
   $('#coins').innerHTML = coinsHtml(loadWallet().coins);
   $('#h-next').textContent = `Bölüm ${nx.id} · ${nx.name}`;
   $('#h-play').onclick = () => go(() => start(nx.id));
+  const dl = loadDailyLevel(), WXN = { night: 'Gece', rain: 'Yağmur', snow: 'Kar' };
+  $('#h-daily').innerHTML = dl.done ? `Günün Bölümü <span class="sub">bugün tamam · yarın yenisi</span>` : `Günün Bölümü <span class="sub">Bölüm ${dl.id} · ${WXN[dl.weather]} · ${ic('coin', '#15181c', 2)} 3 kat</span>`;
+  $('#h-daily').classList.toggle('done', dl.done);
+  $('#h-daily').onclick = () => go(() => start(dl.id, { weather: dl.weather, daily: true, name: 'Günün Bölümü' }));
+  musicBtn(); startMusic('menu');
   $('#cheatbar').hidden = !isCheat();
   const nc = claimable(); $('#miss-badge').hidden = !nc; $('#miss-badge').textContent = nc;
   const lg = claimLogin();
@@ -198,8 +205,9 @@ function setScreen(name) {
 }
 
 // ---------- oyun
-function start(id) {
-  level = LEVELS.find(l => l.id === id); menuPage = Math.floor((id - 1) / 20);
+function start(id, over = null) {
+  level = LEVELS.find(l => l.id === id); if (over) level = { ...level, ...over };
+  startMusic('game'); menuPage = Math.floor((id - 1) / 20);
   state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null, rec: [] };
   confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
@@ -208,6 +216,7 @@ function start(id) {
   $('#toast').hidden = true; // menüden kalan bildirim arabayı kapatmasın
   $('#hits').dataset.n = ''; // yeni bölüm: can sayısı değişmiş olabilir
   state.ghost = loadGhost(id); state.ghostPose = null;
+  state.mt = (level.movers ?? []).map(m => m.ph); state.got = []; state.banked = new Set(loadPicked()[level.id] ?? []);
   $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde${state.ghost ? ` · rekorun ${state.ghost.time.toFixed(1)} sn (hayalet)` : ''}</span>`;
   $('#hint').classList.remove('fade', 'gone', 'ghost'); $('#intro').classList.remove('ghost'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
   screen = 'game'; layout(); setScreen('game'); updateHud();
@@ -218,6 +227,21 @@ function start(id) {
   it.hidden = false; it.style.animation = 'none'; void it.offsetWidth; it.style.animation = ''; clearTimeout(introT); introT = setTimeout(() => (it.hidden = true), 1750);
 }
 let introT = 0;
+// toplanan coinler: bölüm başına bir kez para verir (sonra soluk görünür)
+const PKEY = 'park-ustasi.toplanan';
+const loadPicked = () => { try { return JSON.parse(localStorage.getItem(PKEY) || '{}'); } catch { return {}; } };
+function savePicked(id, arr) { const p = loadPicked(); p[id] = [...new Set(arr)]; localStorage.setItem(PKEY, JSON.stringify(p)); }
+// Günün bölümü: açılmış bölümlerden tarihe göre seçilir, farklı havada oynanır, ilk bitirişte 3 kat coin
+const DKEY = 'park-ustasi.gunun';
+function loadDailyLevel() {
+  const d = today(); let o = null; try { o = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch {}
+  const prog = loadProgress(); let hi = 1; for (const l of LEVELS) { if (!isUnlockedReal(prog, l.id)) break; hi = l.id; }
+  if (o?.date === d && (o.done || o.hi === hi)) return o; // ilerleme değiştiyse ve henüz oynanmadıysa yeniden seç
+  let h = 0; for (const ch of d) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  const lo = hi > 15 ? 11 : 1, id = lo + (Math.abs(h) % (hi - lo + 1)), base = LEVELS.find(l => l.id === id);
+  const ws = ['night', 'rain', 'snow'].filter(w => w !== base.weather);
+  o = { date: d, id, hi, weather: ws[Math.abs(h >> 4) % ws.length], done: false }; localStorage.setItem(DKEY, JSON.stringify(o)); return o;
+}
 // Arabanın ekrandaki kutusu bir yazı kartının altına giriyorsa o kartı saydamlaştır
 function coverCheck() {
   const k = view.scale, cx = view.ox + state.car.x * k, cy = view.oy + state.car.y * k, r = 52 * k;
@@ -249,6 +273,7 @@ function drawWipe(dt) {
 function updateHud() {
   if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').classList.toggle('last', maxHits() - state.hits === 1 && state.hits > 0); $('#hits').innerHTML = Array.from({ length: maxHits() }, (_, i) => ic('heart', i < maxHits() - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
   $('#time').textContent = state.time.toFixed(1) + ' sn';
+  const np = level.pickups?.length ?? 0; $('#pk').hidden = !np; if (np) $('#pk').innerHTML = `${ic('coin', '#ffd34d', 2)}${state.got.length}/${np}`;
   $('#time').classList.toggle('over', state.hits > 0 || state.time > level.par);
 }
 
@@ -278,7 +303,12 @@ function finish(ok) {
   if (ok) saveStars(level.id, stars);
   $('#res-coins').innerHTML = '';
   if (ok) {
-    const rw = levelReward(prevStars, stars, perfect), w = addCoins(rw.total);
+    const rw = levelReward(prevStars, stars, perfect);
+    const fresh = state.got.filter(i => !state.banked.has(i));
+    if (fresh.length) { rw.parts.push(['Toplanan', 5 * fresh.length]); rw.total += 5 * fresh.length; savePicked(level.id, [...state.banked, ...fresh]); }
+    const dd = loadDailyLevel();
+    if (level.daily && !dd.done) { rw.parts.push(['Günün bölümü', rw.total * 2]); rw.total *= 3; dd.done = true; localStorage.setItem(DKEY, JSON.stringify(dd)); }
+    const w = addCoins(rw.total);
     $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +<span id="rc-n">0</span> <span class="gnote">(${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}) · toplam ${w.coins}</span>`;
     const steps = 10; for (let i = 1; i <= steps; i++) setTimeout(() => { const el = document.getElementById('rc-n'); if (el) el.textContent = Math.round((rw.total * i) / steps); if (i % 2) sfx.coin(i >> 1); }, 1800 + i * 60);
   }
@@ -305,6 +335,9 @@ function update(dt) {
   const s = state; if (!s || s.done) return;
   if (s.freeze > 0) { s.freeze -= dt; return; } // çarpışmada kısa donma: darbe hissi
   const inp = input.read();
+  // hareketli trafik: oyuncuya değecekse bekler (yol verir)
+  const M = level.movers ?? [], pad = { ...carBox(s.car), w: 58, h: 100 };
+  M.forEach((m, i) => { const nt = s.mt[i] + dt; if (!obbOverlap(pad, moverPose(m, nt))) s.mt[i] = nt; });
   // süre ilk dokunuşta başlar; o ana kadar yazılar okunabilir, araba arkalarında kalırsa saydamlaşır
   if (!s.started) {
     if (!(inp.throttle || inp.steer || inp.brake)) { coverCheck(); return; }
@@ -315,12 +348,18 @@ function update(dt) {
   const SUB = 4, h = dt / SUB;
   for (let i = 0; i < SUB; i++) {
     const next = stepCar(s.car, inp, h);
-    if (collides(level, next)) {
+    if (collides(level, next) || M.some((m, i) => obbOverlap(carBox(next), moverPose(m, s.mt[i])))) {
       s.car = { ...s.car, v: -s.car.v * 0.3 };
       if (s.cooldown <= 0 && Math.abs(next.v) > 8) { bump(); if (s.done) return; }
       else if (s.cooldown <= 0) s.car.v = 0;
     } else s.car = next;
   }
+  // yerdeki coinler
+  (level.pickups ?? []).forEach((pk, i) => {
+    if (s.got.includes(i) || !circleObbOverlap(pk.x, pk.y, 18, carBox(s.car))) return;
+    s.got.push(i); sfx.coin(s.got.length * 2); navigator.vibrate?.(15);
+    burst(view.ox + pk.x * view.scale, view.oy + pk.y * view.scale, 14);
+  });
   // lastik izi
   if (Math.abs(s.car.steer) > 0.4 && Math.abs(s.car.v) > 140) {
     const b = carBox(s.car), c = corners(b); s.skids.push({ x: c[2][0], y: c[2][1] }, { x: c[3][0], y: c[3][1] });
@@ -464,8 +503,10 @@ $('#btn-menu').innerHTML = ic('menu', '#fff', 4); $('#btn-restart').innerHTML = 
 $('#pg-prev').innerHTML = ic('left', '#fff', 3); $('#pg-next').innerHTML = ic('right', '#fff', 3);
 const soundIcon = () => { $('#btn-sound').innerHTML = ic(isMuted() ? 'mute' : 'sound', isMuted() ? '#8a929c' : '#fff', 3); };
 $('#btn-sound').onclick = () => { setMuted(!isMuted()); soundIcon(); };
+function musicBtn() { $('#h-music').textContent = isMusicMuted() ? 'Müzik: kapalı' : 'Müzik: açık'; }
+$('#h-music').onclick = () => { setMusicMuted(!isMusicMuted()); musicBtn(); if (!isMusicMuted()) startMusic('menu'); };
 soundIcon();
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, unlock, { passive: true });
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { unlock(); unlockMusic(); }, { passive: true });
 document.addEventListener('click', e => { if (e.target.closest('button')) sfx.click(); });
 for (const [k, n, c] of [['left', 'left', '#fff'], ['right', 'right', '#fff'], ['down', 'rev', '#fff'], ['up', 'up', '#fff']]) $(`.pad[data-k="${k}"]`).innerHTML = ic(n, c, 6);
 $('#res-next').innerHTML = `Sonraki ${ic('next', '#fff', 3)}`;

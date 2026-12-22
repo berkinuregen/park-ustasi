@@ -5,6 +5,7 @@ import { fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generate, FIRST } from '../src/gen.js';
+import OLD from '../src/gen-table.js';
 import { solve } from '../src/solver.js';
 import { collides, inSpot, CAR } from '../src/car.js';
 import { obbOverlap, circleObbOverlap, corners } from '../src/geom.js';
@@ -55,12 +56,12 @@ export const parOf = (est, d) => Math.max(Math.ceil(est * (2.7 - 1.4 * d) + 0.5)
 // Her n için tuzlar denenir; hedef: zorlukla artan vites değişimi ve azalan boşluk. Tutan ilk tuz, yoksa en yakını.
 function work(n) {
   let best = null;
-  for (let salt = 0; salt < 12; salt++) {
+  for (let salt = 0, max = n > 200 ? 16 : 12; salt < max; salt++) {
     const L = generate(n, salt); if (check(L)) continue;
     const r = solve(L, { weight: 2, maxNodes: 500000 }); if (!r) continue;
-    const e = estimate(r.path), minSw = Math.floor(L.d * 2.5), cl = clearance(L, r.path), clMax = 25 + (2 - 25) * L.d;
+    const dd = L.d + 0.4 * (L.ultra ?? 0), e = estimate(r.path), minSw = Math.floor(dd * 2.5), cl = clearance(L, r.path), clMax = Math.max(1, 25 + (2 - 25) * dd);
     const miss = Math.max(0, minSw - e.sw) * 10 + Math.max(0, cl - clMax);
-    const res = { n, salt, par: parOf(e.t, L.d), arch: L.arch, sw: e.sw, miss: +miss.toFixed(1) };
+    const res = { n, salt, par: parOf(e.t, Math.min(1.15, dd)) + Math.ceil(1.5 * (L.movers?.length ?? 0)), arch: L.arch, sw: e.sw, miss: +miss.toFixed(1) };
     if (!best || miss < best.miss) best = res;
     if (miss === 0) break;
   }
@@ -71,8 +72,8 @@ const self = fileURLToPath(import.meta.url);
 if (process.argv[2] === '--worker') {
   process.on('message', n => process.send(work(n)));
 } else if (process.argv[1] === self) {
-  const last = +(process.argv[2] || 200), W = +(process.argv[3] || 8), todo = [];
-  for (let n = FIRST; n <= last; n++) todo.push(n);
+  const last = +(process.argv[2] || 200), W = +(process.argv[3] || 8), first = +(process.argv[4] || FIRST), todo = [];
+  for (let n = first; n <= last; n++) todo.push(n);
   const res = {}, t0 = Date.now(); let busy = 0;
   await new Promise(done => {
     for (let i = 0; i < W; i++) {
@@ -82,6 +83,9 @@ if (process.argv[2] === '--worker') {
       next();
     }
   });
+  // ilk'ten önceki bölümler eski tablodan aynen korunur (yorumlarıyla)
+  const oldTxt = (await import('node:fs')).readFileSync(new URL('../src/gen-table.js', import.meta.url), 'utf8');
+  for (const line of oldTxt.split('\n')) { const m = line.match(/^  (\d+): \[(-?\d+), (\d+)\], \/\/ (\w+)(?: vites:(\d+))?(?: eksik:([\d.]+))?/); if (m && +m[1] < first) res[+m[1]] = { n: +m[1], salt: +m[2], par: +m[3], arch: m[4], sw: +(m[5] ?? 0), miss: +(m[6] ?? 0) }; }
   const ok = Object.values(res).filter(m => m.salt >= 0).sort((a, b) => a.n - b.n);
   writeFileSync(new URL('../src/gen-table.js', import.meta.url), '// tools/uret.mjs üretir: bölüm → [salt, par]. Elle düzenleme.\nexport default {\n' + ok.map(m => `  ${m.n}: [${m.salt}, ${m.par}], // ${m.arch} vites:${m.sw}${m.miss ? ' eksik:' + m.miss : ''}`).join('\n') + '\n};\n');
   const salts = ok.map(m => m.salt), cnt = {}; ok.forEach(m => (cnt[m.arch] = (cnt[m.arch] || 0) + 1));

@@ -38,3 +38,22 @@ describe('bölüm üretici', () => {
     expect(seen.size).toBe(12);
   });
 });
+
+import { moverPose } from '../src/gen.js';
+import { obbOverlap, circleObbOverlap } from '../src/geom.js';
+import { carBox as cb } from '../src/car.js';
+describe('hareketli trafik ve coinler', () => {
+  const withM = LEVELS.filter(l => l.movers?.length);
+  it('200 sonrası bölümlerin en az yarısına yakınında trafik var', () => expect(withM.filter(l => l.id > 200).length).toBeGreaterThanOrEqual(45));
+  it.each(withM.map(l => [l.id, l]))('bölüm %i: trafik engellere, başlangıca ve hedefe hiç değmiyor', (_, l) => {
+    for (const m of l.movers) for (let t = 0; t < 30; t += 0.25) {
+      const p = moverPose(m, t);
+      expect(obbOverlap(p, cb(l.start)), 'başlangıç').toBe(false);
+      expect(obbOverlap(p, l.spot), 'hedef').toBe(false);
+      for (const o of l.obstacles) expect(o.r != null ? circleObbOverlap(o.x, o.y, o.r, p) : obbOverlap(p, o), o.type).toBe(false);
+    }
+  });
+  it('her bölümde coinler boş yerde', () => {
+    for (const l of LEVELS) for (const pk of l.pickups) for (const o of l.obstacles) expect(o.r != null ? false : obbOverlap({ x: pk.x, y: pk.y, w: 30, h: 30, a: 0 }, o), `bölüm ${l.id}`).toBe(false);
+  });
+});

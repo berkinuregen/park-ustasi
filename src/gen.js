@@ -68,7 +68,7 @@ function nameOf(n, arch) {
 }
 const DIRTXT = { any: 'İleri ya da geri, nasıl istersen gir.', forward: 'Burnunla gir.', reverse: 'Geri geri gir: burun dışarı baksın.' };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
-const spotSize = dl => ({ w: R(lerp(66, 50, dl)), h: R(lerp(112, 94, dl)) });
+const spotSize = dl => ({ w: Math.max(48, R(lerp(66, 50, dl))), h: Math.max(92, R(lerp(112, 94, dl))) }); // 200 sonrası dl 1'i aşar
 
 function dirFor(dl, r) {
   if (dl < 0.12) return 'any';
@@ -405,10 +405,10 @@ function samplePoint(L, r, ok) {
   return null;
 }
 const NO_MOD = new Set(['alley', 'driveway']);
-function modify(L, arch, d, r) {
+function modify(L, arch, d, r, ultra = 0) {
   const mods = [];
   if (d < 0.1 || NO_MOD.has(arch)) return mods;
-  if (r() < lerp(0.25, 0.75, d)) { // yol çalışması: taranmış alan + huniler + bariyer
+  if (r() < lerp(0.25, 0.75, d) + 0.25 * ultra) { // yol çalışması: taranmış alan + huniler + bariyer
     const p = samplePoint(L, r, (x, y) => { const vert = r() < 0.5, b = { x, y, w: vert ? 56 : 110, h: vert ? 110 : 56, a: 0 }; return freeBox(L, b, 6) ? b : null; });
     if (p) {
       L.paint.push({ type: 'hatch', x: p.x, y: p.y, w: p.w, h: p.h, a: 0, color: 'yellow' });
@@ -418,7 +418,7 @@ function modify(L, arch, d, r) {
       (L._haz ??= []).push(p); mods.push('Yol çalışması var.');
     }
   }
-  for (let q = 0, nq = d > 0.6 ? 2 : 1; q < nq; q++) if (r() < lerp(0.2, 0.65, d)) { // yola park etmiş araba (dörtlüleri yanıyor)
+  for (let q = 0, nq = ultra > 0.5 ? 3 : d > 0.6 ? 2 : 1; q < nq; q++) if (r() < lerp(0.2, 0.65, d) + 0.25 * ultra) { // yola park etmiş araba (dörtlüleri yanıyor)
     const a0 = Math.abs(L.spot.x - L.start.x) > Math.abs(L.spot.y - L.start.y) ? P / 2 : 0;
     const p = samplePoint(L, r, (x, y) => { const b = { x, y, w: 44, h: 86, a: a0 + (r() < 0.5 ? 0 : P) + (r() - 0.5) * 0.3 }; return freeBox(L, b, 10) ? b : null; });
     if (p) { L.obstacles.push({ type: 'car', ...p, hazard: true }); (L._haz ??= []).push(p); }
@@ -431,19 +431,66 @@ function modify(L, arch, d, r) {
   }
   return mods;
 }
+// Hareketli trafik: koridorda ileri gidip geri geri dönen araba. Oyuncuya değecekse durur (yol verir).
+function placeMovers(L, count, r, ultra) {
+  L.movers = [];
+  for (let c = 0; c < count; c++) for (let tries = 0; tries < 120; tries++) {
+    const s = L.start, t = L.spot, u = 0.2 + r() * 0.6;
+    const cx = s.x + (t.x - s.x) * u + (r() - 0.5) * 300, cy = s.y + (t.y - s.y) * u + (r() - 0.5) * 300;
+    const vert = r() < 0.5, len = 170 + r() * 220, dir = r() < 0.5 ? 1 : -1;
+    const x1 = vert ? cx : cx - (dir * len) / 2, y1 = vert ? cy - (dir * len) / 2 : cy, x2 = vert ? cx : cx + (dir * len) / 2, y2 = vert ? cy + (dir * len) / 2 : cy;
+    const a = Math.atan2(x2 - x1, -(y2 - y1));
+    let ok = true;
+    for (let k = 0; k <= 1.0001 && ok; k += 25 / len) {
+      const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
+      if (Math.hypot(x - s.x, y - s.y) < 230 || Math.hypot(x - t.x, y - t.y) < 150) ok = false;
+      else if (!freeBox(L, { x, y, w: 44, h: 86, a }, 10)) ok = false;
+      else for (const m of L.movers) if (Math.hypot(x - (m.x1 + m.x2) / 2, y - (m.y1 + m.y2) / 2) < 200) ok = false;
+    }
+    if (!ok) continue;
+    L.movers.push({ x1: R(x1), y1: R(y1), x2: R(x2), y2: R(y2), sp: R(70 + r() * 40 + 30 * ultra), pause: +(0.5 + r() * 0.8).toFixed(2), ph: +(r() * 4).toFixed(2), skin: Math.floor(r() * 1000) });
+    break;
+  }
+  return L.movers.length;
+}
+// Hareketli arabanın saatteki pozu: ileri (sp), bekle, geri geri (0,7 sp), bekle
+export function moverPose(m, t) {
+  const len = Math.hypot(m.x2 - m.x1, m.y2 - m.y1), T1 = len / m.sp, T2 = len / (m.sp * 0.7), P0 = T1 + m.pause + T2 + m.pause;
+  let k = ((t % P0) + P0) % P0, u, mode;
+  if (k < T1) { u = k / T1; mode = 'fwd'; } else if ((k -= T1) < m.pause) { u = 1; mode = 'stop'; } else if ((k -= m.pause) < T2) { u = 1 - k / T2; mode = 'rev'; } else { u = 0; mode = 'stop'; }
+  return { x: m.x1 + (m.x2 - m.x1) * u, y: m.y1 + (m.y2 - m.y1) * u, a: Math.atan2(m.x2 - m.x1, -(m.y2 - m.y1)), w: 44, h: 86, mode };
+}
+// Toplanabilir coinler: rotaya yakın boş yerlerde 3 tane (harita bitmiş haliyle, aynalamadan sonra)
+export function placePickups(L) {
+  const r = rng(L.id * 7331 + 17), out = [];
+  for (let tries = 0; tries < 300 && out.length < 3; tries++) {
+    const s = L.start, t = L.spot, u = 0.15 + r() * 0.75;
+    const x = s.x + (t.x - s.x) * u + (r() - 0.5) * 340, y = s.y + (t.y - s.y) * u + (r() - 0.5) * 340;
+    if (Math.hypot(x - s.x, y - s.y) < 120 || out.some(p => Math.hypot(p.x - x, p.y - y) < 90)) continue;
+    if (!freeBox(L, { x, y, w: 30, h: 30, a: 0 }, 6)) continue;
+    out.push({ x: R(x), y: R(y) });
+  }
+  L.pickups = out; return L;
+}
 // Hava ve saat: yalnızca görüntü (sürüş aynı). Aynı hava art arda gelmez.
 const rawWeather = n => { if (difficulty(n) < 0.05) return ''; let h = Math.imul((n + 7) ^ ((n + 7) >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); const x = ((h ^ (h >>> 16)) >>> 0) / 4294967296; return x < 0.2 ? 'night' : x < 0.34 ? 'rain' : x < 0.44 ? 'snow' : ''; };
 export const weatherOf = n => { const w = rawWeather(n); return w && w === rawWeather(n - 1) ? '' : w; };
 
 
+// 200'den sonra: ultra 0→1 (300. bölümde 1). Haritalar kendi en zor hallerinin de ötesine daralır,
+// karıştırıcılar sıklaşır, koridorlarda hareketli trafik çıkar.
+export const ultraOf = n => (n > 200 ? clamp((n - 200) / 100) : 0);
 export function generate(n, salt = 0) {
-  const arch = archOf(n), d = difficulty(n), dl = clamp(localD(arch, d) - 0.05 * Math.max(0, salt - 3)); // ilk 4 tuz aynı zorlukta farklı harita
+  const arch = archOf(n), d = difficulty(n), ultra = ultraOf(n);
+  const dl = Math.max(0, localD(arch, d) + 0.2 * ultra - 0.05 * Math.max(0, salt - 3)); // ilk 4 tuz aynı zorlukta farklı harita
   const r = rng(n * 1009 + salt * 7919 + 3);
   let hint = [];
   const L = lv(n, { name: nameOf(n, arch), hint: '', par: 0, seed: n * 977 + salt * 31 }, (k, L) => { hint = BUILD[arch](k, L, dl, d, r); });
-  const mods = modify(L, arch, d, rng(n * 613 + salt * 17 + 5));
+  const mods = modify(L, arch, d, rng(n * 613 + salt * 17 + 5), ultra);
+  const nm = n > 180 && !NO_MOD.has(arch) ? placeMovers(L, n > 200 ? 1 + (rng(n * 31 + salt)() < ultra ? 1 : 0) : rng(n * 37 + salt)() < 0.35 ? 1 : 0, rng(n * 4241 + salt * 13 + 11), ultra) : 0;
+  if (nm) mods.push(nm > 1 ? 'Trafik yoğun: arabalar geçerken bekle.' : 'Trafik var: araba geçerken bekle.');
   L.hint = [...hint, ...mods].filter(Boolean).join(' ');
-  L.arch = arch; L.d = d; L.dl = dl; L.mods = mods.length;
+  L.arch = arch; L.d = d; L.dl = dl; L.mods = mods.length; L.ultra = ultra;
   L.hearts = (n % 10 === 0 && d > 0.5) || d > 0.75 ? 1 : d > 0.3 ? 2 : 3; L.weather = weatherOf(n);
   const T = transform(L, r() < 0.5, r() < 0.3), sa = Math.abs(Math.atan2(Math.sin(T.spot.a), Math.cos(T.spot.a)));
   T.hint = T.hint.replace('{SIDE}', T.spot.x < 360 ? 'Soldaki' : 'Sağdaki').replace('{VDIR}', sa > P / 2 ? 'aşağı' : 'yukarı').replace('{UP}', T.start.y > T.spot.y ? 'yukarı' : 'aşağı');

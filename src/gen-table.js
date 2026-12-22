@@ -190,4 +190,104 @@ export default {
   198: [6, 18], // maze vites:2
   199: [6, 10], // alley vites:2
   200: [0, 11], // driveway vites:1 eksik:10
+  201: [8, 9], // station vites:2
+  202: [7, 10], // parallel vites:2
+  203: [0, 14], // deadend vites:2
+  204: [9, 20], // maze vites:2
+  205: [5, 9], // garage vites:1 eksik:10
+  206: [13, 12], // driveway vites:3
+  207: [0, 12], // parallel vites:2
+  208: [5, 14], // loading vites:2
+  209: [0, 14], // deadend vites:2
+  210: [9, 15], // mixed vites:1 eksik:10
+  211: [7, 10], // garage vites:1 eksik:10
+  212: [8, 14], // column vites:1 eksik:10
+  213: [10, 11], // row vites:2
+  214: [4, 9], // alley vites:1 eksik:10
+  215: [9, 15], // station vites:2
+  216: [2, 9], // parallel vites:3
+  217: [6, 19], // maze vites:2 eksik:0.2
+  218: [1, 11], // angled vites:2
+  219: [4, 9], // alley vites:2
+  220: [15, 12], // driveway vites:3
+  221: [2, 8], // parallel vites:2
+  222: [0, 13], // deadend vites:2
+  223: [9, 17], // maze vites:2
+  224: [8, 9], // station vites:2
+  225: [9, 11], // garage vites:2
+  226: [14, 11], // driveway vites:3
+  227: [13, 14], // loading vites:2 eksik:1.9
+  228: [1, 13], // deadend vites:2 eksik:1.7
+  229: [12, 17], // maze vites:2 eksik:0.6
+  230: [9, 10], // mixed vites:2
+  231: [5, 14], // garage vites:1 eksik:10
+  232: [7, 13], // column vites:1 eksik:10
+  233: [9, 8], // row vites:2
+  234: [0, 13], // alley vites:2
+  235: [11, 15], // station vites:2
+  236: [2, 9], // parallel vites:1 eksik:10
+  237: [15, 19], // maze vites:2
+  238: [15, 8], // angled vites:1 eksik:10
+  239: [9, 13], // alley vites:2 eksik:0.4
+  240: [14, 14], // driveway vites:5
+  241: [5, 10], // parallel vites:2
+  242: [11, 10], // deadend vites:2
+  243: [9, 22], // maze vites:2
+  244: [10, 13], // garage vites:2
+  245: [15, 12], // driveway vites:3
+  246: [4, 12], // parallel vites:5
+  247: [9, 15], // loading vites:2
+  248: [5, 12], // deadend vites:2
+  249: [12, 11], // mixed vites:3
+  250: [10, 13], // garage vites:4
+  251: [14, 12], // driveway vites:3
+  252: [10, 11], // column vites:1 eksik:10
+  253: [8, 13], // row vites:2
+  254: [4, 6], // angled vites:0 eksik:20
+  255: [12, 14], // station vites:2
+  256: [0, 9], // parallel vites:2
+  257: [7, 18], // maze vites:2 eksik:4.2
+  258: [9, 10], // alley vites:1 eksik:10
+  259: [15, 12], // driveway vites:3
+  260: [13, 18], // station vites:4
+  261: [4, 9], // parallel vites:2
+  262: [5, 15], // deadend vites:4
+  263: [10, 16], // maze vites:1 eksik:10
+  264: [8, 11], // garage vites:1 eksik:10
+  265: [15, 11], // driveway vites:3
+  266: [5, 11], // parallel vites:3 eksik:1.3
+  267: [13, 15], // loading vites:2 eksik:10
+  268: [7, 12], // deadend vites:2 eksik:10
+  269: [8, 9], // mixed vites:2 eksik:12.8
+  270: [13, 8], // garage vites:2 eksik:10
+  271: [0, 10], // driveway vites:1 eksik:20
+  272: [9, 11], // column vites:1 eksik:20
+  273: [9, 15], // row vites:2 eksik:11.8
+  274: [8, 12], // angled vites:2 eksik:10
+  275: [12, 14], // station vites:2 eksik:10
+  276: [11, 18], // maze vites:0 eksik:31.3
+  277: [3, 11], // parallel vites:4 eksik:0.9
+  278: [6, 9], // alley vites:2 eksik:10
+  279: [1, 10], // driveway vites:1 eksik:20
+  280: [15, 14], // station vites:2 eksik:10.9
+  281: [11, 14], // deadend vites:4
+  282: [10, 18], // maze vites:2 eksik:11.3
+  283: [2, 12], // parallel vites:2 eksik:12.3
+  284: [10, 13], // garage vites:1 eksik:20
+  285: [1, 9], // driveway vites:1 eksik:20
+  286: [13, 16], // loading vites:2 eksik:10
+  287: [13, 10], // deadend vites:3 eksik:1.3
+  288: [13, 20], // maze vites:2 eksik:10
+  289: [8, 13], // mixed vites:2 eksik:10.9
+  290: [10, 13], // garage vites:2 eksik:10
+  291: [9, 11], // column vites:1 eksik:20
+  292: [10, 8], // row vites:2 eksik:10.4
+  293: [8, 11], // alley vites:0 eksik:30
+  294: [11, 15], // station vites:2 eksik:10
+  295: [2, 12], // parallel vites:5 eksik:0.9
+  296: [13, 20], // maze vites:2 eksik:10
+  297: [6, 8], // angled vites:2 eksik:10.4
+  298: [6, 11], // alley vites:0 eksik:30
+  299: [0, 10], // driveway vites:1 eksik:20
+  300: [1, 10], // parallel vites:2 eksik:10
 };

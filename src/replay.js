@@ -10,7 +10,7 @@ const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 // Oyun döngüsünden çağrılır: tek kare
 export function snap(s) {
   const c = s.car;
-  return { t: s.time, x: c.x, y: c.y, a: c.a, v: c.v, st: c.steer, br: s.braking ? 1 : 0, fl: s.flash > 0 ? 1 : 0, h: s.hits, pp: s.parkProgress, sf: s.sensor?.frontL ?? 0, sr: s.sensor?.rearL ?? 0 };
+  return { t: s.time, x: c.x, y: c.y, a: c.a, v: c.v, st: c.steer, br: s.braking ? 1 : 0, fl: s.flash > 0 ? 1 : 0, h: s.hits, pp: s.parkProgress, sf: s.sensor?.frontL ?? 0, sr: s.sensor?.rearL ?? 0, mt: s.mt?.slice(), pk: s.got?.slice() };
 }
 
 function rng(seed) { let x = seed >>> 0 || 1; return () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296); }
@@ -34,7 +34,7 @@ export class ReplaySim {
     this.sparks = this.sparks.filter(p => p.life > 0);
     const a = R[this.i], b = R[Math.min(R.length - 1, this.i + 1)], u = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 0;
     const car = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, a: a.a + turn(a.a, b.a) * u, v: a.v + (b.v - a.v) * u, steer: a.st };
-    return { car, time: t, braking: !!a.br, flash: a.fl ? 1 : 0, hits: a.h, parkProgress: a.pp, sensor: { frontL: a.sf, rearL: a.sr }, skids: this.skids, sparks: this.sparks };
+    return { car, time: t, braking: !!a.br, flash: a.fl ? 1 : 0, hits: a.h, parkProgress: a.pp, sensor: { frontL: a.sf, rearL: a.sr }, skids: this.skids, sparks: this.sparks, mt: a.mt, got: a.pk ?? [] };
   }
 }
 

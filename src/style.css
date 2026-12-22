@@ -195,3 +195,11 @@ canvas.gstage { position: static; width: 300px; height: 300px; image-rendering: 
 /* yazı kartları arabayı kapatmasın */
 #hint.gone { display: none; }
 #hint.ghost, #intro.ghost, #toast.ghost { filter: opacity(0.18); }
+
+/* günün bölümü, müzik, coin sayacı */
+.daily { display: flex; flex-direction: column; align-items: center; width: min(86vw, 340px); padding: 10px 0 7px; font-size: 28px; background: var(--gold); color: var(--ink);
+  box-shadow: inset 0 -6px 0 #b8901f, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 8px 0 0 #0006; }
+.daily .sub { font-size: 19px; display: flex; align-items: center; gap: 4px; opacity: 0.85; }
+.daily.done { background: #8f887a; box-shadow: inset 0 -6px 0 #6d675b, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink); }
+.mini { font-size: 20px; color: #c9d1d9; background: #2a3038; padding: 6px 12px 4px; box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink); }
+.pk { color: var(--gold); display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 18px; white-space: nowrap; text-shadow: 2px 2px 0 var(--ink); }
