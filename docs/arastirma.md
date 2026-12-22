@@ -19,7 +19,8 @@
 
 ## Bu araştırmadan sonra eklenenler (v0.4)
 - **Park sensörü:** tampondan gidiş yönüne ışınlar; yeşil (60), sarı (36), kırmızı (18 birim) çubuklar ve sıklaşan bip sesi. Yandaki duvarlar sayılmaz.
-- **Geri vites yörünge çizgileri:** tekerleklerin şu anki açısıyla 180 birimlik yol; çarpışacağı yerde sarı → kırmızı biter.
+- ~~Geri vites yörünge çizgileri~~ — denendi, kullanıcı kararıyla kaldırıldı (v0.6).
+- Direksiyonun bırakınca yerinde kalması denendi (v0.5), beğenilmedi; bırakınca ortalanan direksiyona dönüldü.
 - **Ses (sentez, dosyasız):** motor (hıza göre perde), vites, sensör bipleri, çarpma, park melodisi, yıldız sesleri, başarısızlık; ses kapatma düğmesi.
 - **Oyun hissi:** çarpmada 70 ms donma, ekran sarsıntısı, kırmızı flaş; parkta "PARK!" yazısı, beyaz flaş, pixel konfeti, sırayla gelen yıldızlar; kazada "KAZA!".
 - **Hedef baştan belli:** bölüm başında "3★: çarpmadan, N sn içinde".

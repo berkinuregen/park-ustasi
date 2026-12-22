@@ -242,8 +242,6 @@ export function drawScene(ctx, level, state, view, t) {
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
-  // geri vites yörünge çizgileri (geri görüş kamerası gibi): sonu çarpışmaysa sarı → kırmızı
-  if (state.guide) drawGuide(g, state.guide, t);
   // oyuncu
   const c = state.car, b = carBox(c);
   if (atlasReady) blitCar(g, b, 'player', state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
@@ -294,20 +292,4 @@ function drawSensor(g, c, sens, t) {
     }
   }
   g.restore();
-}
-function drawGuide(g, p, t) {
-  const n = p.left.length;
-  for (const arr of [p.left, p.right]) arr.forEach(([wx, wy], i) => {
-    const fromEnd = n - 1 - i;
-    g.fillStyle = p.hit && fromEnd < 4 ? '#ff4d5a' : p.hit && fromEnd < 9 ? '#ffd34d' : '#5cf08f';
-    g.globalAlpha = 1 - (i / Math.max(n, 1)) * 0.45;
-    g.fillRect(Math.round(wx / PX) - 1, Math.round(wy / PX) - 1, 2, 2);
-  });
-  // enine mesafe çizgileri (her ~36 birimde)
-  for (let i = 5; i < n; i += 6) {
-    const [ax, ay] = p.left[i], [bx, by] = p.right[i], steps = 10;
-    g.fillStyle = '#ffffff'; g.globalAlpha = 0.6;
-    for (let k = 0; k <= steps; k++) g.fillRect(Math.round((ax + (bx - ax) * k / steps) / PX), Math.round((ay + (by - ay) * k / steps) / PX), 1, 1);
-  }
-  g.globalAlpha = 1;
 }

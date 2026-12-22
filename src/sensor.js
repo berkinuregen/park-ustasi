@@ -1,6 +1,6 @@
 // Park sensörü ve geri vites yörüngesi: saf hesaplar (test edilebilir)
 import { toLocal } from './geom.js';
-import { CAR, collides } from './car.js';
+import { CAR } from './car.js';
 
 // Noktanın engele uzaklığı (dünya birimi; içerideyse 0)
 function pointDist(o, px, py) {
@@ -30,19 +30,3 @@ export function sensorDistances(level, car, range = 90, step = 3) {
 
 export const SENSOR = { far: 60, mid: 36, near: 18 };
 export const sensorLevel = d => (d < SENSOR.near ? 3 : d < SENSOR.mid ? 2 : d < SENSOR.far ? 1 : 0);
-
-// Geri vites yörüngesi: mevcut direksiyonla geri giderse arka köşelerin izleyeceği yol.
-// Çarpışacağı noktada durur. Dönüş: { left: [[x,y]...], right: [...], hit: bool }
-export function reversePath(level, car, steer, length = 180, step = 6) {
-  const out = { left: [], right: [], hit: false };
-  let x = car.x, y = car.y, a = car.a;
-  const st = steer * CAR.maxSteer, n = Math.floor(length / step);
-  for (let i = 1; i <= n; i++) {
-    a += (-step / CAR.wheelbase) * Math.tan(st);
-    x -= Math.sin(a) * step; y += Math.cos(a) * step;
-    if (collides(level, { x, y, a })) { out.hit = true; break; }
-    const s = Math.sin(a), c = Math.cos(a);
-    for (const [arr, lx] of [[out.left, -CAR.w / 2], [out.right, CAR.w / 2]]) arr.push([x + lx * c - (CAR.h / 2) * s, y + lx * s + (CAR.h / 2) * c]);
-  }
-  return out;
-}

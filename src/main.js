@@ -7,9 +7,8 @@ import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from 
 import { corners } from './geom.js';
 import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX } from './render.js';
 import { ic } from './icons.js';
-import { sensorDistances, sensorLevel, reversePath } from './sensor.js';
+import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
-import { CAR } from './car.js';
 import { Input } from './input.js';
 import { loadProgress, saveStars, isUnlocked } from './progress.js';
 
@@ -95,7 +94,7 @@ function setScreen(name) {
 // ---------- oyun
 function start(id) {
   level = LEVELS.find(l => l.id === id);
-  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null, guide: null };
+  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null };
   confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
@@ -130,7 +129,7 @@ function finish(ok) {
   const hasNext = ok && LEVELS.some(l => l.id === level.id + 1);
   $('#res-next').hidden = !hasNext;
   $('#res-done').hidden = !(ok && !hasNext);
-  engineUpdate(false, 0); state.sensor = null; state.guide = null;
+  engineUpdate(false, 0); state.sensor = null;
   if (ok) {
     navigator.vibrate?.([30, 40, 30]); sfx.park(); slam('PARK!', '#5cf08f');
     view.flash = 0.5; view.flashColor = '#ffffff'; burst(innerWidth / 2, innerHeight * 0.42, 90);
@@ -171,8 +170,6 @@ function update(dt) {
   const L = !moving ? 0 : goingBack ? s.sensor.rearL : s.sensor.frontL;
   s.beepT -= dt;
   if (L && s.beepT <= 0) { sfx.beep(L); s.beepT = L === 3 ? 0.11 : L === 2 ? 0.24 : 0.48; }
-  // geri vites yörünge çizgileri: tekerleklerin şu anki açısıyla
-  s.guide = goingBack ? reversePath(level, s.car, s.car.steer / CAR.maxSteer) : null;
   engineUpdate(true, s.car.v);
   // park: yeşil alanda durunca dolan çubuk
   if (isParked(level, s.car)) { s.parkProgress = Math.min(1, s.parkProgress + dt / 0.6); if (s.parkProgress >= 1) finish(true); }
