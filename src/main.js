@@ -205,10 +205,11 @@ function start(id) {
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
   $('#btn-skip').hidden = !isCheat();
+  $('#toast').hidden = true; // menüden kalan bildirim arabayı kapatmasın
   $('#hits').dataset.n = ''; // yeni bölüm: can sayısı değişmiş olabilir
   state.ghost = loadGhost(id); state.ghostPose = null;
   $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde${state.ghost ? ` · rekorun ${state.ghost.time.toFixed(1)} sn (hayalet)` : ''}</span>`;
-  $('#hint').classList.remove('fade'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
+  $('#hint').classList.remove('fade', 'gone', 'ghost'); $('#intro').classList.remove('ghost'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
   screen = 'game'; layout(); setScreen('game'); updateHud();
   const WXN = { night: ['moon', 'GECE'], rain: ['drop', 'YAĞMUR'], snow: ['flake', 'KAR'] }, tags = [];
   if (level.weather) tags.push(`<span class="tag">${ic(WXN[level.weather][0], '#cfe3ff', 2)}${WXN[level.weather][1]}</span>`);
@@ -217,6 +218,15 @@ function start(id) {
   it.hidden = false; it.style.animation = 'none'; void it.offsetWidth; it.style.animation = ''; clearTimeout(introT); introT = setTimeout(() => (it.hidden = true), 1750);
 }
 let introT = 0;
+// Arabanın ekrandaki kutusu bir yazı kartının altına giriyorsa o kartı saydamlaştır
+function coverCheck() {
+  const k = view.scale, cx = view.ox + state.car.x * k, cy = view.oy + state.car.y * k, r = 52 * k;
+  for (const id of ['hint', 'intro', 'toast']) {
+    const el = $('#' + id); if (el.hidden) continue;
+    const b = el.getBoundingClientRect();
+    el.classList.toggle('ghost', cx + r > b.left && cx - r < b.right && cy + r > b.top && cy - r < b.bottom);
+  }
+}
 // Pixel perde: kareler köşeden köşeye kapanır, arkada ekran değişir, sonra açılır
 let wipe = null;
 const wipeCv = document.getElementById('wipe'), wg = wipeCv.getContext('2d');
@@ -294,8 +304,13 @@ function finish(ok) {
 function update(dt) {
   const s = state; if (!s || s.done) return;
   if (s.freeze > 0) { s.freeze -= dt; return; } // çarpışmada kısa donma: darbe hissi
-  s.time += dt; s.cooldown -= dt; s.flash -= dt;
   const inp = input.read();
+  // süre ilk dokunuşta başlar; o ana kadar yazılar okunabilir, araba arkalarında kalırsa saydamlaşır
+  if (!s.started) {
+    if (!(inp.throttle || inp.steer || inp.brake)) { coverCheck(); return; }
+    s.started = true; $('#hint').classList.add('gone'); $('#intro').hidden = true;
+  }
+  s.time += dt; s.cooldown -= dt; s.flash -= dt;
   s.braking = inp.brake || (inp.throttle < 0 && s.car.v > 5) || (inp.throttle > 0 && s.car.v < -5);
   const SUB = 4, h = dt / SUB;
   for (let i = 0; i < SUB; i++) {
