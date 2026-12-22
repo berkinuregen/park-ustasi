@@ -29,7 +29,7 @@ const HANDMADE = [
   }),
 
   // 2 — 90° dönerek gir. Dükkânların yanındaki uzun otopark.
-  lv(2, { name: 'Sağa Kıvrıl', hint: 'Yukarı çık, sağdaki boş yere burnunla dönerek gir.', par: 13, start: { x: 445, y: 1185, a: 0 } }, k => {
+  lv(2, { name: 'Sağa Kıvrıl', hint: 'Yukarı çık, sağdaki boş yere burnunla dönerek gir.', par: 11, start: { x: 445, y: 1185, a: 0 } }, k => {
     k.block(85, 640, 170, 1280, ['shop', 'shop2', 'brick2', 'flat']); k.building(85, 640, 170, 230, 'shop', { sign: 'FIRIN' });
     k.walk(192, 640, 45, 1280); k.walk(697, 640, 46, 1280);
     k.row(274, 230, 14, -P / 2, [0, 64], { empty: [9], numbers: 1 });
@@ -50,7 +50,7 @@ const HANDMADE = [
   }),
 
   // 4 — Açılı park. Tek yönlü koridor, 45° park yerleri.
-  lv(4, { name: 'Açılı Park', hint: 'Tek yön. Çapraz yere burnunla gir; yön önemli.', par: 13, start: { x: 462, y: 1200, a: 0 } }, k => {
+  lv(4, { name: 'Açılı Park', hint: 'Tek yön. Çapraz yere burnunla gir; yön önemli.', par: 11, start: { x: 462, y: 1200, a: 0 } }, k => {
     k.block(100, 640, 200, 1280, ['office', 'flat', 'mall']); k.building(100, 640, 200, 260, 'office', { sign: 'OFIS' });
     k.walk(217, 640, 34, 1280); k.walk(703, 640, 34, 1280);
     k.row(300, 200, 10, -P / 4, [0, 90], { empty: [3] });
@@ -61,7 +61,7 @@ const HANDMADE = [
   }),
 
   // 5 — Geri geri dikey park. Ofis otoparkı, burnu dışarıda bırak.
-  lv(5, { name: 'Burnu Dışarıda', hint: 'Geçip geri geri gir: araba koridora baksın.', par: 15, h: 1000, start: { x: 60, y: 473, a: P / 2 } }, k => {
+  lv(5, { name: 'Burnu Dışarıda', hint: 'Geçip geri geri gir: araba koridora baksın.', par: 12, h: 1000, start: { x: 60, y: 473, a: P / 2 } }, k => {
     k.building(360, 95, 720, 190, 'office', { sign: 'PLAZA' });
     k.walk(360, 215, 720, 50);
     k.row(104, 300, 9, 0, [64, 0], { target: 5, dir: 'reverse', empty: [1], numbers: 1 });
@@ -73,7 +73,7 @@ const HANDMADE = [
   }),
 
   // 6 — Paralel park. İki yönlü cadde, kaldırım kenarında boşluk.
-  lv(6, { name: 'Cadde', hint: 'Boşluğu geç, sonra geri geri kaldırıma yanaş.', par: 15, start: { x: 467, y: 1180, a: 0 },
+  lv(6, { name: 'Cadde', hint: 'Boşluğu geç, sonra geri geri kaldırıma yanaş.', par: 11, start: { x: 467, y: 1180, a: 0 },
     spot: { x: 550, y: 600, w: 58, h: 168, a: 0, dir: 'any' } }, k => {
     k.block(90, 640, 180, 1280); k.block(685, 640, 70, 1280, ['shop', 'brick', 'shop2']);
     k.walk(215, 640, 70, 1280); k.walk(615, 640, 70, 1280);
@@ -87,7 +87,7 @@ const HANDMADE = [
   }),
 
   // 7 — Katlı otopark. Sütunlar arasında geri geri park.
-  lv(7, { name: 'Katlı Otopark', hint: 'Kat B2. Sütuna dikkat: geri geri gir.', par: 18, ground: 'concrete', start: { x: 360, y: 105, a: P } }, k => {
+  lv(7, { name: 'Katlı Otopark', hint: 'Kat B2. Sütuna dikkat: geri geri gir.', par: 15, ground: 'concrete', start: { x: 360, y: 105, a: P } }, k => {
     k.zone(59, 640, 118, 1280, 'void'); k.zone(661, 640, 118, 1280, 'void');
     k.wall(133, 640, 30, 1280, 'concrete'); k.wall(587, 640, 30, 1280, 'concrete');
     const groups = [170, 402, 634, 866, 1098];
@@ -101,7 +101,7 @@ const HANDMADE = [
   }),
 
   // 8 — Sıkı paralel. Tek yönlü cadde, solda dar boşluk, otobüs durağı.
-  lv(8, { name: 'Dar Boşluk', hint: 'Sol tarafa paralel park. Boşluk dar: sabırlı ol.', par: 17, start: { x: 342, y: 1180, a: 0 },
+  lv(8, { name: 'Dar Boşluk', hint: 'Sol tarafa paralel park. Boşluk dar: sabırlı ol.', par: 11, start: { x: 342, y: 1180, a: 0 },
     spot: { x: 260, y: 560, w: 58, h: 152, a: 0, dir: 'any' } }, k => {
     k.block(80, 640, 160, 1280); k.block(675, 640, 90, 1280, ['brick', 'brick2', 'shop']);
     k.walk(195, 640, 70, 1280); k.walk(595, 640, 70, 1280);
@@ -115,7 +115,7 @@ const HANDMADE = [
   }),
 
   // 9 — Garaj. Sokaktan geri geri bahçe yoluna, sonra garaja.
-  lv(9, { name: 'Ev Garajı', hint: 'Bahçe yolunu geç, geri geri garaja gir: burun sokağa baksın.', par: 18, h: 1040, start: { x: 640, y: 790, a: -P / 2 } }, k => {
+  lv(9, { name: 'Ev Garajı', hint: 'Bahçe yolunu geç, geri geri garaja gir: burun sokağa baksın.', par: 17, h: 1040, start: { x: 640, y: 790, a: -P / 2 } }, k => {
     k.building(170, 250, 300, 300, 'house'); k.building(570, 250, 270, 300, 'house2');
     k.wall(334, 335, 14, 210, 'plain'); k.wall(426, 335, 14, 210, 'plain'); k.wall(380, 236, 106, 14, 'plain');
     k.row(380, 330, 1, 0, [0, 0], { target: 0, dir: 'reverse' });
@@ -130,7 +130,7 @@ const HANDMADE = [
   }),
 
   // 10 — Final. Büyük AVM otoparkı: doğru koridoru bul, geri geri gir.
-  lv(10, { name: 'AVM', hint: 'Yeri bul: en üst koridor, sol taraf. Geri geri gir.', par: 28, h: 1500, start: { x: 640, y: 1440, a: 0 } }, k => {
+  lv(10, { name: 'AVM', hint: 'Yeri bul: en üst koridor, sol taraf. Geri geri gir.', par: 22, h: 1500, start: { x: 640, y: 1440, a: 0 } }, k => {
     k.building(360, 80, 720, 160, 'mall', { sign: 'AVM', awning: true });
     k.walk(360, 185, 720, 50);
     k.cart(40, 185, P / 2); k.cart(68, 185, P / 2); k.cart(690, 180, 0.4);

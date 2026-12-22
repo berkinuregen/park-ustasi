@@ -64,15 +64,34 @@ function showMenu() {
     return `<button class="lvl ${open ? '' : 'locked'} ${cheatOnly ? 'cheat-open' : ''}" data-id="${l.id}" ${open ? '' : 'disabled'}>
       <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
   }).join('');
-  const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
-  $('#total').innerHTML = `${ic('star', '#ffd34d', 3)} ${total} / ${LEVELS.length * 3}`;
+  $('#total2').innerHTML = totalHtml(prog);
+  setScreen('menu');
+}
+const totalHtml = prog => `${ic('star', '#ffd34d', 3)} ${Object.values(prog.stars).reduce((a, b) => a + b, 0)} / ${LEVELS.length * 3}`;
+// Sıradaki bölüm: açık olanlardan ilk yıldızsızı (yoksa en sonuncusu)
+function nextLevel(prog) {
+  let hi = LEVELS[0];
+  for (const l of LEVELS) { if (!isUnlockedReal(prog, l.id)) break; hi = l; if (!(prog.stars[l.id] > 0)) return l; }
+  return hi;
+}
+// ---------- ana menü
+let homeBg = null;
+function showHome() {
+  screen = 'home'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true;
+  const prog = loadProgress(), nx = nextLevel(prog);
+  if (!homeBg) { const pool = LEVELS.filter(l => l.id > 10 && l.weather); homeBg = pool[Math.floor(Math.random() * pool.length)] ?? LEVELS[9]; }
+  $('#total').innerHTML = totalHtml(prog);
   $('#coins').innerHTML = coinsHtml(loadWallet().coins);
+  $('#h-next').textContent = `Bölüm ${nx.id} · ${nx.name}`;
+  $('#h-play').onclick = () => start(nx.id);
   $('#cheatbar').hidden = !isCheat();
   const nc = claimable(); $('#miss-badge').hidden = !nc; $('#miss-badge').textContent = nc;
   const lg = claimLogin();
   if (lg) { $('#coins').innerHTML = coinsHtml(lg.total); setTimeout(() => { toast(`${ic('coin', '#ffd34d', 3)} Günlük ödül <b>+${lg.coins}</b> · ${lg.streak}. gün serisi`, 3600); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 80); }, 500); }
-  setScreen('menu');
+  setScreen('home');
 }
+$('#h-levels').onclick = () => { menuPage = null; showMenu(); };
+$('#m-home').onclick = showHome;
 let menuPage = null;
 $('#pg-prev').onclick = () => { menuPage--; showMenu(); };
 $('#pg-next').onclick = () => { menuPage++; showMenu(); };
@@ -127,7 +146,7 @@ $('#ga-pull').onclick = () => {
   $('#ga-rar').textContent = ''; $('#ga-name').textContent = '...'; renderGacha();
 };
 $('#ga-garage').onclick = () => { const r = gacha?.res; if (r && !r.dup) changeLook({ model: r.car.id }); showGarage(); };
-$('#ga-back').onclick = showMenu;
+$('#ga-back').onclick = showHome;
 $('#btn-gacha').onclick = showGacha;
 
 // ---------- günlük görevler
@@ -150,7 +169,7 @@ $('#mi-list').addEventListener('click', e => {
   burst(b.getBoundingClientRect().left + 30, b.getBoundingClientRect().top, 40); renderMissions();
 });
 $('#btn-missions').onclick = showMissions;
-$('#mi-back').onclick = showMenu;
+$('#mi-back').onclick = showHome;
 let toastT = 0;
 function toast(html, ms = 3000) { const t = $('#toast'); t.innerHTML = html; t.hidden = false; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 function tickGacha(dt) {
@@ -161,10 +180,11 @@ function tickGacha(dt) {
   }
   drawGacha($('#ga-stage'), clock, gacha ? gacha.t : null, gacha?.res);
 }
-$('#g-done').onclick = showMenu;
+$('#g-done').onclick = showHome;
 
 function setScreen(name) {
-  for (const id of ['menu', 'hud', 'result', 'garage', 'replay', 'gacha', 'missions']) $('#' + id).hidden = true;
+  for (const id of ['home', 'menu', 'hud', 'result', 'garage', 'replay', 'gacha', 'missions']) $('#' + id).hidden = true;
+  if (name === 'home') $('#home').hidden = false;
   if (name === 'missions') $('#missions').hidden = false;
   if (name === 'gacha') $('#gacha').hidden = false;
   if (name === 'replay') $('#replay').hidden = false;
@@ -183,6 +203,7 @@ function start(id) {
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
   $('#btn-skip').hidden = !isCheat();
+  $('#hits').dataset.n = ''; // yeni bölüm: can sayısı değişmiş olabilir
   state.ghost = loadGhost(id); state.ghostPose = null;
   $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde${state.ghost ? ` · rekorun ${state.ghost.time.toFixed(1)} sn (hayalet)` : ''}</span>`;
   $('#hint').classList.remove('fade'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
@@ -190,7 +211,7 @@ function start(id) {
 }
 
 function updateHud() {
-  if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').innerHTML = Array.from({ length: MAX_HITS }, (_, i) => ic('heart', i < MAX_HITS - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
+  if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').innerHTML = Array.from({ length: maxHits() }, (_, i) => ic('heart', i < maxHits() - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
   $('#time').textContent = state.time.toFixed(1) + ' sn';
   $('#time').classList.toggle('over', state.hits > 0 || state.time > level.par);
 }
@@ -201,9 +222,10 @@ function bump() {
   sfx.crash(); navigator.vibrate?.(60);
   const b = carBox(state.car);
   for (const [x, y] of corners(b)) for (let i = 0; i < 4; i++) state.sparks.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 1 });
-  if (state.hits >= MAX_HITS) finish(false);
+  if (state.hits >= maxHits()) finish(false);
 }
 
+const maxHits = () => level?.hearts ?? MAX_HITS;
 function finish(ok) {
   state.done = true; state.rec.push(snap(state));
   const stars = ok ? starsFor(state.hits, state.time, level.par) : 0;
@@ -228,7 +250,7 @@ function finish(ok) {
   $('#res-stars').innerHTML = ok ? starsHtml(stars, 7) : '';
   $('#res-info').textContent = ok
     ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'} · 3 yıldız için: çarpmadan ${level.par} sn`
-    : `${MAX_HITS} kez çarptın. Tekrar dene!`;
+    : `${maxHits()} kez çarptın. Tekrar dene!`;
   if (ok && saveGhost(level.id, state.rec, state.time)) $('#res-info').textContent += state.ghost ? ' · YENİ REKOR!' : '';
   const hasNext = (ok || isCheat()) && LEVELS.some(l => l.id === level.id + 1);
   $('#res-next').hidden = !hasNext;
@@ -302,6 +324,7 @@ function frame(ts) {
     $('#rp-fill').style.width = (100 * Math.min(1, replay.t / Math.max(0.01, replay.sim.duration))) + '%';
     $('#rp-time').textContent = st.time.toFixed(1) + ' sn';
   }
+  else if (screen === 'home') drawMenuBg(ctx, homeBg ?? LEVELS[9], innerWidth, innerHeight, clock, view.dpr, 0.6);
   else drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr);
   // ekran flaşı ve pixel konfeti (ekran uzayında)
   if (view.flash > 0) { ctx.globalAlpha = Math.min(1, view.flash) * 0.6; ctx.fillStyle = view.flashColor; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalAlpha = 1; view.flash -= dt * 2.2; }
@@ -328,13 +351,13 @@ $('#btn-menu').onclick = showMenu;
 $('#btn-restart').onclick = () => start(level.id);
 // ---------- hile modu (test)
 $('#btn-skip').onclick = () => { if (LEVELS.some(l => l.id === level.id + 1)) start(level.id + 1); else showMenu(); };
-$('#ch-coins').onclick = () => { addCoins(1000); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 70); showMenu(); };
-$('#ch-off').onclick = () => { toggleCheat(); showMenu(); toast('Hile modu kapandı'); };
+$('#ch-coins').onclick = () => { addCoins(1000); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 70); showHome(); };
+$('#ch-off').onclick = () => { toggleCheat(); showHome(); toast('Hile modu kapandı'); };
 let verTaps = 0, verT = 0;
 document.querySelector('.ver').addEventListener('click', e => {
   if (e.target.closest('a')) return;
   clearTimeout(verT); verT = setTimeout(() => (verTaps = 0), 1500);
-  if (++verTaps >= 5) { verTaps = 0; const on = toggleCheat(); showMenu(); toast(on ? 'Hile modu açık: bütün bölümler açık, oyunda "Atla" düğmesi' : 'Hile modu kapandı'); }
+  if (++verTaps >= 5) { verTaps = 0; const on = toggleCheat(); showHome(); toast(on ? 'Hile modu açık: bütün bölümler açık, oyunda "Atla" düğmesi' : 'Hile modu kapandı'); }
 });
 $('#res-retry').onclick = () => start(level.id);
 
@@ -393,7 +416,7 @@ for (const [k, n, c] of [['left', 'left', '#fff'], ['right', 'right', '#fff'], [
 $('#res-next').innerHTML = `Sonraki ${ic('next', '#fff', 3)}`;
 onArtReady(() => {}); // görseller yüklenince sahne kendini yeniler (önbellek anahtarı)
 
-layout(); showMenu(); requestAnimationFrame(frame);
+layout(); showHome(); requestAnimationFrame(frame);
 
 // test ve hata ayıklama için (oyunu etkilemez)
 window.__park = { get state() { return state; }, get screen() { return screen; }, start, LEVELS, artPng: id => levelArt(LEVELS.find(l => l.id === id)).bg.toDataURL(), genPng: n => levelArt({ ...generate(n), id: 'g' + n }).bg.toDataURL() };

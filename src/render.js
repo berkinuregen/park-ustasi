@@ -552,11 +552,12 @@ function paintPallet(R, o) { // palet üstünde koliler
 function shade(hex, f) { const [r, g, b] = rgb(hex); const k = v => Math.round(v * (1 - f)).toString(16).padStart(2, '0'); return '#' + k(r) + k(g) + k(b); }
 // hava: yağmurda zemin koyulaşır + su birikintisi; karda zemine kar serpilir, çatılar beyazlar
 function paintWeatherGround(R, level) {
-  const r = rng(level.id * 91 + 7);
+  const r = rng(level.id * 91 + 7), voids = (level.paint ?? []).filter(z => z.type === 'zone' && z.mat === 'void');
   if (level.weather === 'rain') {
     for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) R.mix(x, y, '#15202c', 0.22);
     for (let k = 0; k < 14; k++) {
       const cx = r() * R.w, cy = r() * R.h, rx = 8 + r() * 16, ry = 4 + r() * 8;
+      if (voids.some(z => Math.abs(cx * PX - z.x) < z.w / 2 + rx * PX && Math.abs(cy * PX - z.y) < z.h / 2 + ry * PX)) continue;
       for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) { const q = (x / rx) ** 2 + (y / ry) ** 2; if (q < 1) R.mix(Math.round(cx + x), Math.round(cy + y), q > 0.7 ? '#6d86a3' : '#3d5470', 0.5); }
     }
   }
@@ -564,8 +565,8 @@ function paintWeatherGround(R, level) {
 }
 function paintWeatherTop(R, level) {
   if (level.weather !== 'snow') return;
-  for (const o of level.obstacles) if (o.type === 'building' || o.type === 'wall' || o.type === 'booth' || o.type === 'shelter' || o.type === 'truck' || o.type === 'pump')
-    R.obb(o, (lx, ly, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 77) < 0.75 ? 0.72 : 0.35); return null; });
+  for (const o of level.obstacles) if (o.type === 'building' || o.type === 'wall' || o.type === 'booth' || o.type === 'shelter' || o.type === 'pump')
+    R.obb(o, (lx, ly, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 77) < 0.75 ? 0.5 : 0.25); return null; });
   for (const o of level.deco) if (o.type === 'tree') R.disc(o.x - 3, o.y - 3, o.r * 0.7, (d, dx, dy, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 78) < 0.6 ? 0.6 : 0.2); return null; });
 }
 // gece maskesi: karanlık katman, lamba havuzları ve hedef yer aydınlık (basamaklı)
@@ -708,14 +709,15 @@ export function drawScene(ctx, level, state, view, t) {
 }
 
 // Menü arka planı: bir otopark bölümünün pixel sahnesi, karartılmış ve yavaşça kayan
-export function drawMenuBg(ctx, level, W, H, t, dpr = 1) {
+export function drawMenuBg(ctx, level, W, H, t, dpr = 1, dim = 0.72) {
   const art = levelArt(level);
   const k = Math.max(1, Math.round(Math.max(W / art.W, H / art.H) * dpr)) / dpr;
   const dw = art.W * k, dh = art.H * k, ox = (W - dw) / 2, travel = Math.max(0, dh - H);
   const oy = travel ? -(travel / 2) * (1 - Math.cos(t * 0.08)) : (H - dh) / 2;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art.bg, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh);
-  ctx.fillStyle = 'rgba(12,16,22,0.72)'; ctx.fillRect(0, 0, W, H);
+  if (level.weather === 'night') { const n = levelArt(level).night; if (n) ctx.drawImage(n, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh); }
+  ctx.fillStyle = `rgba(12,16,22,${dim})`; ctx.fillRect(0, 0, W, H);
 }
 
 // Ekran kenarındaki hedef oku (pixel bitmap, koyu dış çizgili)
