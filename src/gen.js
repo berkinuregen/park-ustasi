@@ -4,6 +4,8 @@
 // çözücüden geçer; çözülemeyen tohum atlanır ("salt"), bulunan salt ve par gen-table.js'e yazılır.
 import { lv, rng, transform } from './builder.js';
 import TABLE from './gen-table.js';
+import { collides } from './car.js';
+import { obbOverlap } from './geom.js';
 
 const P = Math.PI;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), R = Math.round;
@@ -19,7 +21,7 @@ export function difficulty(n) {
 }
 
 // Mekân türleri ve hangi zorlukta açıldıkları. Yeni tür ilk açıldığı bölümde kendi en kolay haliyle gelir.
-const ARCH = { column: 0, row: 0.03, alley: 0.07, angled: 0.12, parallel: 0.18, driveway: 0.26, garage: 0.33 };
+const ARCH = { column: 0, row: 0.03, alley: 0.07, angled: 0.12, station: 0.15, parallel: 0.18, maze: 0.22, driveway: 0.26, deadend: 0.3, garage: 0.33, loading: 0.4, mixed: 0.48 };
 const localD = (arch, d) => clamp((d - ARCH[arch]) / (0.85 - ARCH[arch]));
 
 const SEQ = new Map();
@@ -47,6 +49,11 @@ const NAMES = {
   parallel: ['Cadde', 'Bulvar', 'İstasyon Cd.', 'Çarşı Cd.', 'Okul Sokağı', 'Liman Cd.'],
   driveway: ['Ev Garajı', 'Yazlık', 'Köşk', 'Bahçeli Ev', 'Dede Evi'],
   garage: ['Katlı Otopark', 'AVM Bodrumu', 'Plaza Otoparkı', 'Hastane -2', 'Otel Garajı'],
+  station: ['Benzinlik', 'Otoyol Tesisi', 'Akaryakıt', 'Köşe Benzinlik', 'Gece Pompası'],
+  maze: ['Labirent Otopark', 'Eski Otogar', 'Sanayi Sitesi', 'Fuar Otoparkı -1', 'Kampüs Bodrumu'],
+  deadend: ['Çıkmaz Sokak', 'Kör Sokak', 'Lojman Yolu', 'Site İçi', 'Dönüş Cebi'],
+  loading: ['Yükleme Alanı', 'Lojistik Depo', 'Hal', 'Kargo Merkezi', 'Liman Deposu'],
+  mixed: ['Karışık Otopark', 'Hastane Önü', 'Belediye Otoparkı', 'Çarşı Arkası', 'Stadyum Yanı'],
 };
 const DIRTXT = { any: 'İleri ya da geri, nasıl istersen gir.', forward: 'Burnunla gir.', reverse: 'Geri geri gir: burun dışarı baksın.' };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -227,15 +234,180 @@ const BUILD = {
     L.start = { x: 650, y: 790, a: -P / 2 };
     return ['Bahçe yolundan garaja gir.', dir === 'reverse' ? 'Geri geri: burun sokağa baksın.' : ''];
   },
+
+  // Benzin istasyonu: pompa adaları (araba adanın yanına uzunlamasına girer), önde market park yerleri
+  station(k, L, dl, d, r) {
+    L.h = 1200;
+    const { w, h } = spotSize(dl), rows = dl > 0.45 ? 2 : 1, IX = [190, 360, 530], bayW = R(lerp(60, 54, dl));
+    k.building(360, 80, 460, 160, 'market', { sign: 'BENZIN', awning: true });
+    k.garden(55, 120, 110, 240); k.garden(665, 120, 110, 240); k.tree(55, 90, 26); k.tree(665, 140, 24);
+    k.walk(360, 185, 460, 50);
+    const shop = [], n = Math.floor(440 / (w + 2)), sx0 = 360 - ((n - 1) * (w + 2)) / 2;
+    for (let i = 0; i < n; i++) shop.push([sx0 + i * (w + 2), 210 + h / 2]);
+    const bays = []; // [x, y, ada indeksi]
+    for (let j = 0; j < rows; j++) {
+      const iy = 520 + j * 230;
+      IX.forEach(ix => { k.pump(ix, iy); bays.push([ix - 15 - 6 - bayW / 2, iy], [ix + 15 + 6 + bayW / 2, iy]); });
+    }
+    const atPump = r() < 0.6, dir = atPump ? (dl < 0.2 ? 'any' : r() < 0.5 ? 'forward' : 'any') : dirFor(dl, r);
+    const list = atPump ? bays : shop, ti = Math.floor(r() * list.length);
+    const eT = empties(r, list.length, ti, dl), eO = empties(r, (atPump ? shop : bays).length, -9, dl);
+    shop.forEach(([x, y], i) => k.spotAt(x, y, 0, { w, h, target: !atPump && i === ti, dir, empty: (!atPump ? eT : eO).has(i), flip: 0.15 }));
+    bays.forEach(([x, y], i) => k.spotAt(x, y, 0, { w: bayW, h: 120, target: atPump && i === ti, dir, empty: (atPump ? eT : eO).has(i), flip: 0.5 }));
+    if (dl > 0.3) { k.building(640, 1000, 150, 190, 'flat', { sign: 'YIKAMA' }); k.hatch(640, 870, 120, 60); }
+    k.booth(60, 1020); k.lamp(110, 760); k.lamp(610, 760);
+    for (let i = 0, c = Math.floor(Math.max(0, dl - 0.25) * 6); i < c; i++) k.cone(250 + r() * 220, 860 + r() * 120);
+    k.arrow(360, 980); k.arrow(360, 330, P / 2);
+    L.start = { x: 360 + R((r() - 0.5) * 60), y: L.h - 100, a: 0 };
+    return [atPump ? 'Pompanın yanına uzunlamasına gir.' : 'Marketin önündeki yeşil yere gir.', DIRTXT[dir]];
+  },
+
+  // Labirent otopark: bölmeli kat, duvar boşlukları dönüşümlü: koridordan koridora yılan gibi dolaş
+  maze(k, L, dl, d, r) {
+    const { w, h } = spotSize(dl), A = R(lerp(232, 186, dl)), E = R(lerp(182, 152, dl)), step = w + 2, T = 28, entry = 220;
+    const G = dl < 0.45 ? 2 : 3, bandH = 2 * h + A, cnt = Math.floor((720 - 2 * E) / step), x0 = 360 - ((cnt - 1) * step) / 2;
+    L.ground = 'concrete'; L.h = R(30 + G * (bandH + T) + entry);
+    k.wall(360, 15, 720, 30, 'concrete');
+    let y = 30, gapLeft = r() < 0.5; const bands = [];
+    for (let g = 0; g < G; g++) { bands.push(y); y += bandH + T; }
+    // en alttaki duvarın boşluğu gapLeft tarafında; yukarı çıktıkça dönüşümlü
+    for (let g = G - 1, gl = gapLeft; g >= 0; g--, gl = !gl) {
+      const wy = bands[g] + bandH + T / 2;
+      if (gl) k.wall((E + 720) / 2, wy, 720 - E, T, 'concrete'); else k.wall((720 - E) / 2, wy, 720 - E, T, 'concrete');
+      k.arrow(gl ? E / 2 : 720 - E / 2, wy - 60);
+    }
+    const tb = G - 1 - Math.min(G - 1, 1 + Math.floor(r() * G)), tr = r() < 0.5 ? 0 : 1, ti = Math.floor(r() * cnt), dir = dirFor(dl, r);
+    bands.forEach((by, g) => [[by + h / 2, 0], [by + h + A + h / 2, P]].forEach(([yy, a], j) => {
+      const isT = g === tb && j === tr, e = isT ? empties(r, cnt, ti, dl) : empties(r, cnt, -9, dl);
+      for (let i = 0; i < cnt; i++) k.spotAt(x0 + i * step, yy, a, { w, h, target: isT && i === ti, dir, empty: e.has(i), number: g * 100 + j * cnt + i + 1, flip: 0.4 });
+      if (dl > 0.25) { k.pillar(x0 - step / 2 - 20, yy); k.pillar(x0 + cnt * step - step / 2 + 20, yy); }
+    }));
+    bands.forEach((by, g) => k.text(360, by + h + A / 2, 'K' + (G - g), 3));
+    const ey = L.h - entry / 2;
+    k.hatch(gapLeft ? 720 - 60 : 60, ey, 80, 120);
+    L.start = { x: gapLeft ? 720 - 150 : 150, y: ey, a: gapLeft ? -P / 2 : P / 2 };
+    return ['Duvar boşluklarından dolaşarak yukarı çık.', DIRTXT[dir]];
+  },
+
+  // Çıkmaz sokak: eğik yerler aşağı bakar; sokağın sonunda dönüp geri gelirken burunla girilir
+  deadend(k, L, dl, d, r) {
+    const { w, h } = spotSize(dl), ang = (lerp(45, 58, dl) * P) / 180, A = R(lerp(216, 182, dl)), cx = 360;
+    const ext = (w / 2) * Math.cos(ang) + (h / 2) * Math.sin(ang), yext = (w / 2) * Math.sin(ang) + (h / 2) * Math.cos(ang);
+    const xr = cx + A / 2 + ext, xl = cx - A / 2 - ext, oL = xl - ext, oR = xr + ext, plaza = R(lerp(360, 300, dl)), stepY = (w + 2) / Math.sin(ang);
+    L.h = R(lerp(1150, 1350, dl) / 10) * 10;
+    k.hedge(cx, 20, oR - oL, 40);
+    if (dl > 0.35) { k.planter(cx, 40 + (plaza - 40) / 2, 60, 60); k.tree(cx, 40 + (plaza - 40) / 2, 22); }
+    const ys = []; for (let y = plaza + yext; y < L.h - 330; y += stepY) ys.push(y);
+    const side = r() < 0.5 ? 0 : 1, ti = Math.floor(r() * Math.min(ys.length, 3));
+    const eT = empties(r, ys.length, ti, dl), eO = empties(r, ys.length, -9, dl);
+    ys.forEach((y, i) => {
+      k.spotAt(xl, y, ang - P, { w, h, target: side === 0 && i === ti, dir: 'forward', empty: (side === 0 ? eT : eO).has(i), flip: 0 });
+      k.spotAt(xr, y, P - ang, { w, h, target: side === 1 && i === ti, dir: 'forward', empty: (side === 1 ? eT : eO).has(i), flip: 0 });
+    });
+    sideStreet(k, 0, oL, L.h, r, ['house', 'house2', 'flat']); sideStreet(k, oR, 720, L.h, r, ['house2', 'house', 'brick']);
+    k.text(cx, L.h - 300, 'CIKMAZ', 2); k.hatch(cx, plaza / 2 + 20, 90, 50);
+    for (let y = L.h - 180; y > plaza + 100; y -= 330) k.arrow(cx, y);
+    L.start = { x: cx, y: L.h - 100, a: 0 };
+    return ['Çıkmaz sokak: sonda dön, aşağı bakan eğik yere burnunla gir.'];
+  },
+
+  // Yükleme alanı: rampaya yanaşmış kamyonların arasına geri geri
+  loading(k, L, dl, d, r) {
+    L.h = 1180; L.ground = 'concrete';
+    const step = R(lerp(112, 90, dl)), n = Math.floor(640 / step), x0 = 360 - ((n - 1) * step) / 2, dy = 190, { w } = spotSize(dl);
+    k.building(360, 90, 720, 180, 'flat', { sign: 'DEPO' });
+    const ti = 1 + Math.floor(r() * (n - 2)), dir = dl < 0.12 ? 'any' : 'reverse', e = new Set();
+    if (dl < 0.5) { const j = Math.floor(r() * n); if (Math.abs(j - ti) > 1) e.add(j); }
+    if (dl < 0.15) e.add(r() < 0.5 ? ti - 1 : ti + 1); // ilk gelişte bir komşu boş: daha kolay
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * step;
+      k.line(x - step / 2, dy, x - step / 2, dy + 120, { w: 3, color: 'yellow' });
+      if (i === ti) k.spotAt(x, dy + 58, 0, { w: Math.min(w, step - 30), h: 106, target: true, dir });
+      else if (!e.has(i)) k.truck(x, dy + 4 + R(lerp(160, 190, dl)) / 2, P, R(lerp(160, 190, dl)));
+      else k.spotAt(x, dy + 58, 0, { w: Math.min(w, step - 30), h: 106, empty: true });
+    }
+    k.line(0, dy + 240, 720, dy + 240, { w: 4, color: 'yellow', dash: [24, 16] });
+    const nP = 2 + Math.floor(dl * 6);
+    for (let i = 0; i < nP; i++) { const x = 80 + r() * 560, y = 560 + r() * 380; if (Math.abs(x - 600) < 90 && y > 860) continue; k.pallet(x, y, r() < 0.5 ? 0 : P / 2); }
+    k.wall(20, L.h / 2 + 90, 40, L.h - 180, 'plain'); k.hatch(600, L.h - 220, 120, 70);
+    L.start = { x: 600, y: L.h - 100, a: 0 };
+    return ['Kamyonların arasındaki rampaya ' + (dir === 'reverse' ? 'geri geri yanaş.' : 'gir.')];
+  },
+
+  // Karışık: solda dik, sağda eğik park yerleri aynı koridorda
+  mixed(k, L, dl, d, r) {
+    const { w, h } = spotSize(dl), ang = (lerp(45, 60, dl) * P) / 180, A = R(lerp(236, 188, dl));
+    const ext = (w / 2) * Math.cos(ang) + (h / 2) * Math.sin(ang), stepA = (w + 2) / Math.sin(ang);
+    const cx = R(360 - (ext * 2 - h) / 2), xl = cx - A / 2 - h / 2, xr = cx + A / 2 + ext, oL = xl - h / 2, oR = xr + ext;
+    L.h = R(lerp(1150, 1400, dl) / 10) * 10;
+    const yl = [], ya = []; for (let y = 200 + w / 2; y < L.h - 320; y += w + 2) yl.push(y); for (let y = 200 + ext; y < L.h - 320; y += stepA) ya.push(y);
+    const side = r() < 0.5 ? 0 : 1, list = side ? ya : yl, ti = 1 + Math.floor(r() * (list.length - 2)), dir = side ? 'forward' : dirFor(dl, r);
+    const eL = empties(r, yl.length, side ? -9 : ti, dl), eR = empties(r, ya.length, side ? ti : -9, dl);
+    yl.forEach((y, i) => k.spotAt(xl, y, -P / 2, { w, h, target: !side && i === ti, dir, empty: eL.has(i), flip: 0.3 }));
+    ya.forEach((y, i) => k.spotAt(xr, y, ang, { w, h, target: !!side && i === ti, dir: 'forward', empty: eR.has(i), flip: 0 }));
+    sideStreet(k, 0, oL, L.h, r, ['office', 'shop', 'flat']); sideStreet(k, oR, 720, L.h, r, ['shop2', 'brick', 'office']);
+    k.planter(cx, 80, oR - oL, 160); for (let x = oL + 40; x < oR - 30; x += 90 + r() * 40) k.tree(x, 70, 24);
+    for (let y = L.h - 200; y > 300; y -= 320) k.arrow(cx, y);
+    for (let i = 0, c = Math.floor(Math.max(0, dl - 0.3) * 6); i < c; i++) { const y = 300 + r() * (L.h - 700); if (Math.abs(y - list[ti]) > 130) k.cone(cx + (r() < 0.5 ? -1 : 1) * (A / 2 - 22), y); }
+    L.start = { x: cx, y: L.h - 100, a: 0 };
+    return [side ? 'Sağdaki eğik yere burnunla.' : 'Soldaki dik yere.', side ? '' : DIRTXT[dir]];
+  },
 };
+
+// ---------- karıştırıcılar: her bölüme 0-3 ek zorluk (yol çalışması, yola park etmiş araba, ters başlangıç)
+function freeBox(L, b, pad = 8) {
+  const B = { ...b, w: b.w + pad * 2, h: b.h + pad * 2 };
+  if (B.x - B.w / 2 < 10 || B.x + B.w / 2 > L.w - 10 || B.y - B.h / 2 < 10 || B.y + B.h / 2 > L.h - 10) return false;
+  for (const o of L.obstacles) if (obbOverlap(B, o.r != null ? { x: o.x, y: o.y, w: o.r * 2, h: o.r * 2, a: 0 } : o)) return false;
+  for (const l of L.lines) if (obbOverlap(B, l)) return false;
+  return !obbOverlap(B, { ...L.spot, w: L.spot.w + 40, h: L.spot.h + 40 });
+}
+function samplePoint(L, r, ok) {
+  const s = L.start, t = L.spot;
+  for (let i = 0; i < 60; i++) {
+    const u = 0.25 + r() * 0.5, x = s.x + (t.x - s.x) * u + (r() - 0.5) * 260, y = s.y + (t.y - s.y) * u + (r() - 0.5) * 260;
+    if (Math.hypot(x - s.x, y - s.y) < 190 || Math.hypot(x - t.x, y - t.y) < 170) continue;
+    const res = ok(x, y); if (res) return res;
+  }
+  return null;
+}
+const NO_MOD = new Set(['alley', 'driveway']);
+function modify(L, arch, d, r) {
+  const mods = [];
+  if (d < 0.1 || NO_MOD.has(arch)) return mods;
+  if (r() < lerp(0.2, 0.55, d)) { // yol çalışması: taranmış alan + huniler + bariyer
+    const p = samplePoint(L, r, (x, y) => { const vert = r() < 0.5, b = { x, y, w: vert ? 56 : 110, h: vert ? 110 : 56, a: 0 }; return freeBox(L, b, 6) ? b : null; });
+    if (p) {
+      L.paint.push({ type: 'hatch', x: p.x, y: p.y, w: p.w, h: p.h, a: 0, color: 'yellow' });
+      const vert = p.h > p.w, nC = 3;
+      for (let i = 0; i < nC; i++) { const u = (i + 0.5) / nC - 0.5; L.obstacles.push({ type: 'cone', x: p.x + (vert ? 0 : u * (p.w - 20)), y: p.y + (vert ? u * (p.h - 20) : 0), r: 11 }); }
+      L.deco.push({ type: 'barrier', x: p.x + (vert ? p.w / 2 + 4 : 0), y: p.y + (vert ? 0 : p.h / 2 + 4), a: vert ? 0 : P / 2, len: vert ? p.h : p.w });
+      mods.push('Yol çalışması var.');
+    }
+  }
+  if (r() < lerp(0.15, 0.5, d)) { // yola park etmiş araba (dörtlüleri yanıyor)
+    const a0 = Math.abs(L.spot.x - L.start.x) > Math.abs(L.spot.y - L.start.y) ? P / 2 : 0;
+    const p = samplePoint(L, r, (x, y) => { const b = { x, y, w: 44, h: 86, a: a0 + (r() < 0.5 ? 0 : P) + (r() - 0.5) * 0.3 }; return freeBox(L, b, 10) ? b : null; });
+    if (p) { L.obstacles.push({ type: 'car', ...p, hazard: true }); mods.push('Biri yola park etmiş.'); }
+  }
+  if (d > 0.3 && r() < 0.15 && ['row', 'maze', 'station', 'mixed', 'column', 'garage'].includes(arch)) {
+    const s = { ...L.start, a: L.start.a + P }; if (!collides(L, s)) { L.start = s; mods.push('Ters bakıyorsun: önce dön.'); }
+  }
+  return mods;
+}
+// Hava ve saat: yalnızca görüntü (sürüş aynı). Aynı hava art arda gelmez.
+const rawWeather = n => { if (difficulty(n) < 0.05) return ''; let h = Math.imul((n + 7) ^ ((n + 7) >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); const x = ((h ^ (h >>> 16)) >>> 0) / 4294967296; return x < 0.2 ? 'night' : x < 0.34 ? 'rain' : x < 0.44 ? 'snow' : ''; };
+export const weatherOf = n => { const w = rawWeather(n); return w && w === rawWeather(n - 1) ? '' : w; };
+
 
 export function generate(n, salt = 0) {
   const arch = archOf(n), d = difficulty(n), dl = clamp(localD(arch, d) - 0.05 * salt);
   const r = rng(n * 1009 + salt * 7919 + 3);
   let hint = [];
   const L = lv(n, { name: pick(r, NAMES[arch]), hint: '', par: 0, seed: n * 977 + salt * 31 }, (k, L) => { hint = BUILD[arch](k, L, dl, d, r); });
-  L.hint = hint.filter(Boolean).join(' ');
-  L.arch = arch; L.d = d; L.dl = dl;
+  const mods = modify(L, arch, d, rng(n * 613 + salt * 17 + 5));
+  L.hint = [...hint, ...mods].filter(Boolean).join(' ');
+  L.arch = arch; L.d = d; L.dl = dl; L.mods = mods.length; L.weather = weatherOf(n);
   return transform(L, r() < 0.5, r() < 0.3);
 }
 

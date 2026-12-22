@@ -509,6 +509,77 @@ function drawWalkers(g, ws, t) {
   }
 }
 
+
+function paintPump(R, o) { // pompa adası: beton bordür, sarı-siyah uçlar, iki kırmızı pompa
+  shadowBox(R, o, 4, 0.35);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return '#26282c';
+    if (o.h / 2 - Math.abs(ly) < 12) return Math.floor((x + y) / 3) % 2 ? C.hazY : C.hazK;
+    if (Math.abs(Math.abs(ly) - 30) < 13 && Math.abs(lx) < 10) { const ee = Math.min(10 - Math.abs(lx), 13 - Math.abs(Math.abs(ly) - 30)); return ee < 1.4 ? '#4a0f0c' : ee < 3 ? '#ff6a5e' : Math.abs(ly) - 30 < -6 && Math.abs(lx) < 6 ? '#1d2530' : '#d8342c'; }
+    if (Math.abs(lx) < 2 && Math.abs(ly) < 17) return '#1a1a1a'; // hortum
+    return e < 3.5 ? '#cfd2d6' : hash(x, y, 91) < 0.1 ? '#a8acb2' : '#b8bcc2';
+  });
+}
+const TRUCK = [['#e9e6dd', '#c9c5b9', '#2f6fd6'], ['#e9e6dd', '#c9c5b9', '#c8372d'], ['#d4dbe2', '#aeb8c2', '#e8a530'], ['#3c4a5a', '#2c3743', '#e9e6dd']];
+function paintTruck(R, o) { // kamyon: uzun dorse (kaburgalı) + önde kabin
+  shadowBox(R, o, 8, 0.45);
+  const [body, rib, cab] = TRUCK[o.hue ?? 0];
+  R.obb(o, (lx, ly, x, y) => {
+    const ex = o.w / 2 - Math.abs(lx), ey = o.h / 2 - Math.abs(ly), e = Math.min(ex, ey), front = -ly > o.h / 2 - 40;
+    if (e < 1.4) return '#1d2025';
+    if (front) {
+      const f = o.h / 2 + ly; // kabin önü 0
+      if (Math.abs(-ly - (o.h / 2 - 41)) < 2) return '#1d2025';
+      if (f < 12 && ex > 5) return f < 4 ? '#2a2f36' : '#7fb3d6'; // ön cam
+      if (ex < 4) return '#1d2025';
+      return f > 30 ? cab : ly < 0 && lx < 0 ? shade(cab, 0.25) : cab;
+    }
+    if (Math.abs(ly - o.h / 2 + 4) < 2) return '#f0be28';
+    return (Math.floor((ly + o.h) / 9) & 1) && ex > 3 ? rib : ex < 3 ? rib : body;
+  });
+}
+function paintPallet(R, o) { // palet üstünde koliler
+  shadowBox(R, o, 5, 0.38);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return '#3b2a17';
+    if (e < 4) return Math.floor(ly / 6) & 1 ? '#a87b47' : '#8a6236';
+    const bx = Math.abs(lx) < 1.2 || Math.abs(ly) < 1.2;
+    return bx ? '#7a5a34' : hash(x, y, 33) < 0.08 ? '#b48a57' : lx < 0 === ly < 0 ? '#c99d63' : '#d8ae73';
+  });
+}
+function shade(hex, f) { const [r, g, b] = rgb(hex); const k = v => Math.round(v * (1 - f)).toString(16).padStart(2, '0'); return '#' + k(r) + k(g) + k(b); }
+// hava: yağmurda zemin koyulaşır + su birikintisi; karda zemine kar serpilir, çatılar beyazlar
+function paintWeatherGround(R, level) {
+  const r = rng(level.id * 91 + 7);
+  if (level.weather === 'rain') {
+    for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) R.mix(x, y, '#15202c', 0.22);
+    for (let k = 0; k < 14; k++) {
+      const cx = r() * R.w, cy = r() * R.h, rx = 8 + r() * 16, ry = 4 + r() * 8;
+      for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) { const q = (x / rx) ** 2 + (y / ry) ** 2; if (q < 1) R.mix(Math.round(cx + x), Math.round(cy + y), q > 0.7 ? '#6d86a3' : '#3d5470', 0.5); }
+    }
+  }
+  if (level.weather === 'snow') for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) { const n = hash(x, y, 404); R.mix(x, y, n < 0.08 ? '#c9d2dc' : n > 0.96 ? '#ffffff' : '#e4eaf0', 0.62); }
+}
+function paintWeatherTop(R, level) {
+  if (level.weather !== 'snow') return;
+  for (const o of level.obstacles) if (o.type === 'building' || o.type === 'wall' || o.type === 'booth' || o.type === 'shelter' || o.type === 'truck' || o.type === 'pump')
+    R.obb(o, (lx, ly, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 77) < 0.75 ? 0.72 : 0.35); return null; });
+  for (const o of level.deco) if (o.type === 'tree') R.disc(o.x - 3, o.y - 3, o.r * 0.7, (d, dx, dy, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 78) < 0.6 ? 0.6 : 0.2); return null; });
+}
+// gece maskesi: karanlık katman, lamba havuzları ve hedef yer aydınlık (basamaklı)
+function nightMask(level, W, H) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(6,10,32,0.66)'; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-out';
+  const disc = (x, y, rad, a) => { g.globalAlpha = a; g.beginPath(); g.arc(Math.round(x / PX), Math.round(y / PX), Math.round(rad / PX), 0, 7); g.fill(); };
+  for (const o of level.deco) if (o.type === 'light') { disc(o.x, o.y, o.r * 1.5, 0.3); disc(o.x, o.y, o.r * 1.1, 0.35); disc(o.x, o.y, o.r * 0.6, 0.4); }
+  for (const o of level.obstacles) if (o.type === 'building' && o.sign) disc(o.x, o.y + o.h / 2, 90, 0.35);
+  const s = level.spot; g.globalAlpha = 0.55; g.save(); g.translate(s.x / PX, s.y / PX); g.rotate(s.a); g.fillRect(-s.w / 2 / PX - 3, -s.h / 2 / PX - 3, s.w / PX + 6, s.h / PX + 6); g.restore();
+  return c;
+}
+
 const artCache = new Map();
 export function levelArt(level) {
   const key = level.id + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
@@ -517,6 +588,7 @@ export function levelArt(level) {
   const each = (arr, type, f) => { for (const o of arr) if (o.type === type) f(R, o); };
   if (level.ground === 'concrete') paintConcrete(R); else paintGround(R);
   each(PT, 'zone', paintZone);
+  if (level.weather) paintWeatherGround(R, level);
   each(D, 'light', paintLight);
   for (const l of level.lines) paintLines(R, l);
   each(PT, 'line', paintLineSeg); each(PT, 'arrow', paintArrow); each(PT, 'zebra', paintZebra); each(PT, 'hatch', paintHatch);
@@ -526,14 +598,17 @@ export function levelArt(level) {
   each(O, 'wall', paintWallStyled); each(O, 'pillar', paintPillar); each(O, 'bin', paintBin);
   each(O, 'building', paintBuilding); each(O, 'booth', paintBooth); each(O, 'shelter', paintShelter);
   each(O, 'cone', paintCone); for (const o of O) if (o.type === 'bollard' || o.type === 'lamp' || o.type === 'hydrant') paintRound(R, o);
+  each(O, 'pump', paintPump); each(O, 'truck', paintTruck); each(O, 'pallet', paintPallet);
   each(D, 'cart', paintCart); each(D, 'barrier', paintBarrier);
+  paintWeatherTop(R, level);
   for (let x = 0; x < W; x++) { R.put(x, 0, C.border); R.put(x, H - 1, C.border); }
   for (let y = 0; y < H; y++) { R.put(0, y, C.border); R.put(W - 1, y, C.border); }
   const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
   const g = bg.getContext('2d'); g.putImageData(R.img, 0, 0);
   if (atlasReady) for (const o of O) if (o.type === 'car') blitCar(g, o, parkedName(o));
   const world = document.createElement('canvas'); world.width = W; world.height = H;
-  const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d'), walkers: makeWalkers(level) };
+  const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d'), walkers: level.weather === 'rain' || level.weather === 'snow' ? makeWalkers(level).slice(0, 6) : makeWalkers(level),
+    night: level.weather === 'night' ? nightMask(level, W, H) : null, hazards: O.filter(o => o.hazard), flakes: level.weather === 'rain' || level.weather === 'snow' ? Array.from({ length: 260 }, (_, i) => [hash(i, 1, 9), hash(i, 2, 9), hash(i, 3, 9)]) : null };
   artCache.set(key, art); return art;
 }
 
@@ -581,8 +656,20 @@ export function drawScene(ctx, level, state, view, t) {
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
-  // oyuncu
   const c = state.car, b = carBox(c);
+  if (art.night) {
+    g.drawImage(art.night, 0, 0);
+    // farlar: önde basamaklı sarımsı koni (toplamalı)
+    g.save(); g.globalCompositeOperation = 'lighter'; g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a);
+    for (const [len, wd, al] of [[70, 30, 0.1], [50, 22, 0.1], [30, 16, 0.12]]) { g.globalAlpha = al; g.fillStyle = '#ffe9a8'; g.beginPath(); g.moveTo(-12, -30); g.lineTo(12, -30); g.lineTo(wd, -30 - len); g.lineTo(-wd, -30 - len); g.fill(); }
+    g.restore();
+  }
+  for (const o of art.hazards) if (Math.floor(t * 2.5) & 1) { // dörtlüler
+    g.save(); g.translate(Math.round(o.x / PX), Math.round(o.y / PX)); g.rotate(o.a); g.fillStyle = '#ffb02e';
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(sx * 15 - 1 - (sx < 0 ? 1 : 0), sy * 31 - 1, 3, 3);
+    g.globalAlpha = 0.3; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(sx * 15 - 4, sy * 31 - 4, 8, 8); g.restore();
+  }
+  // oyuncu
   const pdef = carById(look.model);
   if (atlasReady && state.ghostPose) { // hayalet: en iyi sürüş, yarı saydam ve mavimsi
     const gb = carBox(state.ghostPose), spr = spriteCanvas('player', 'ghost');
@@ -604,6 +691,16 @@ export function drawScene(ctx, level, state, view, t) {
   if (state.sensor) drawSensor(g, c, state.sensor, t);
   // kıvılcımlar
   for (const p of state.sparks) { g.fillStyle = p.life > 0.6 ? '#fff6b0' : p.life > 0.3 ? '#ffb02e' : '#d9541e'; g.fillRect(Math.round(p.x / PX), Math.round(p.y / PX), 2, 2); }
+  if (art.flakes) { // yağış: dünya üzerinde döngüsel, tohumlu
+    const snow = level.weather === 'snow';
+    g.fillStyle = snow ? '#f4f7fb' : '#a9c3e0';
+    for (const [hx, hy, hs] of art.flakes) {
+      const sp = snow ? 10 + hs * 14 : 150 + hs * 90, x = ((hx * art.W + (snow ? Math.sin(t * 1.3 + hs * 9) * 6 : -t * sp * 0.25)) % art.W + art.W) % art.W, y = (hy * art.H + t * sp) % art.H;
+      g.globalAlpha = snow ? 0.9 : 0.55;
+      if (snow) g.fillRect(Math.round(x), Math.round(y), hs > 0.7 ? 2 : 1, hs > 0.7 ? 2 : 1); else g.fillRect(Math.round(x), Math.round(y), 1, 4);
+    }
+    g.globalAlpha = 1;
+  }
   // ekrana: yumuşatmasız büyüt (sanat pikseli < 1,5 cihaz pikseliyse yumuşat, titreşmesin)
   const k = view.scale * PX, dpr = view.dpr || 1;
   ctx.imageSmoothingEnabled = k * dpr < 1.5;
