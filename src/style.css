@@ -168,3 +168,26 @@ canvas.gstage { position: static; width: 300px; height: 300px; image-rendering: 
 .playbtn:active { transform: translateY(4px); }
 .wide { width: min(86vw, 340px); padding: 12px 0 9px; font-size: 30px; background: var(--paper); color: var(--ink);
   box-shadow: inset 0 -6px 0 var(--paper-lo), 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 8px 0 0 #0006; }
+
+/* cila: geçiş perdesi, bölüm kartı, basılma, sonraki bölüm vurgusu */
+#wipe { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; image-rendering: pixelated; }
+.intro { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 25; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  animation: introIn 1.7s steps(24) forwards; text-align: center; }
+.intro b { white-space: nowrap; font-weight: 400; font-size: 64px; color: #fff; letter-spacing: 3px; text-shadow: 4px 4px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink); }
+.intro .nm { white-space: nowrap; font-size: 30px; color: var(--gold); text-shadow: 3px 3px 0 var(--ink); }
+.intro .tags { display: flex; gap: 8px; margin-top: 4px; }
+.intro .tag { display: flex; align-items: center; gap: 6px; background: #2a3038; padding: 6px 10px 4px; font-size: 20px; box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink); }
+.intro .tag.red { background: #c4262e; animation: blinkTag 0.5s steps(2) infinite; }
+@keyframes blinkTag { 50% { background: #7a1d18; } }
+@keyframes introIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(0.95); } 18% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
+.panel button:not(:disabled):active, #hud .ic-btn:active, .playbtn:active, .wide:active { transform: translateY(4px); filter: brightness(0.92); }
+.lvl.cur { animation: curPulse 0.9s steps(2) infinite; }
+@keyframes curPulse { 50% { box-shadow: inset 0 -6px 0 var(--paper-lo), 0 -4px 0 0 var(--gold), 0 4px 0 0 var(--gold), -4px 0 0 0 var(--gold), 4px 0 0 0 var(--gold), 0 8px 0 0 #0006; } }
+.lvl { position: relative; }
+.lvl .boss { position: absolute; top: 3px; right: 4px; }
+.lvl .wx { position: absolute; top: 3px; left: 4px; opacity: 0.75; }
+#res-next:not([hidden]) { animation: nudge 1.2s steps(2) infinite 2.4s; }
+@keyframes nudge { 50% { transform: translateX(4px); } }
+.newrec { display: block; width: fit-content; margin: 10px auto 2px; font-size: 24px; line-height: 1.3; padding: 4px 10px 2px; color: var(--ink); background: var(--gold); animation: bob 0.6s steps(2) infinite; text-shadow: none; }
+#hits.last svg:last-child, #hits.last svg { animation: heartBeat 0.5s steps(2) infinite; }
+@keyframes heartBeat { 50% { transform: scale(1.3); } }

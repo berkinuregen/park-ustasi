@@ -51,7 +51,7 @@ addEventListener('resize', layout);
 
 // ---------- menü
 function showMenu() {
-  screen = 'menu'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true;
+  screen = 'menu'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true; $('#intro').hidden = true;
   const prog = loadProgress();
   const PAGE = 20, pages = Math.ceil(LEVELS.length / PAGE);
   if (menuPage == null) { let hi = 1; for (const l of LEVELS) if (isUnlockedReal(prog, l.id)) hi = l.id; menuPage = Math.floor((hi - 1) / PAGE); }
@@ -61,7 +61,8 @@ function showMenu() {
   $('#pg-prev').disabled = menuPage === 0; $('#pg-next').disabled = menuPage === pages - 1;
   $('#levels').innerHTML = shown.map(l => {
     const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id), cheatOnly = open && !isUnlockedReal(prog, l.id);
-    return `<button class="lvl ${open ? '' : 'locked'} ${cheatOnly ? 'cheat-open' : ''}" data-id="${l.id}" ${open ? '' : 'disabled'}>
+    const WX = { night: 'moon', rain: 'drop', snow: 'flake' }, cur = l.id === nextLevel(prog).id;
+    return `<button class="lvl ${open ? '' : 'locked'} ${cheatOnly ? 'cheat-open' : ''} ${cur ? 'cur' : ''}" data-id="${l.id}" ${open ? '' : 'disabled'}>${l.hearts === 1 ? `<span class="boss">${ic('heart', '#e5484d', 2)}</span>` : ''}${l.weather ? `<span class="wx">${ic(WX[l.weather], '#5b5346', 2)}</span>` : ''}
       <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
   }).join('');
   $('#total2').innerHTML = totalHtml(prog);
@@ -77,25 +78,26 @@ function nextLevel(prog) {
 // ---------- ana menü
 let homeBg = null;
 function showHome() {
-  screen = 'home'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true;
+  screen = 'home'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true; $('#intro').hidden = true;
   const prog = loadProgress(), nx = nextLevel(prog);
   if (!homeBg) { const pool = LEVELS.filter(l => l.id > 10 && l.weather); homeBg = pool[Math.floor(Math.random() * pool.length)] ?? LEVELS[9]; }
   $('#total').innerHTML = totalHtml(prog);
   $('#coins').innerHTML = coinsHtml(loadWallet().coins);
   $('#h-next').textContent = `Bölüm ${nx.id} · ${nx.name}`;
-  $('#h-play').onclick = () => start(nx.id);
+  $('#h-play').onclick = () => go(() => start(nx.id));
   $('#cheatbar').hidden = !isCheat();
   const nc = claimable(); $('#miss-badge').hidden = !nc; $('#miss-badge').textContent = nc;
   const lg = claimLogin();
   if (lg) { $('#coins').innerHTML = coinsHtml(lg.total); setTimeout(() => { toast(`${ic('coin', '#ffd34d', 3)} Günlük ödül <b>+${lg.coins}</b> · ${lg.streak}. gün serisi`, 3600); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 80); }, 500); }
   setScreen('home');
 }
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.closest('#controls') && !b.disabled && b.id !== 'ga-pull') sfx.click(); });
 $('#h-levels').onclick = () => { menuPage = null; showMenu(); };
 $('#m-home').onclick = showHome;
 let menuPage = null;
 $('#pg-prev').onclick = () => { menuPage--; showMenu(); };
 $('#pg-next').onclick = () => { menuPage++; showMenu(); };
-$('#levels').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.id); });
+$('#levels').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) go(() => start(+b.dataset.id)); });
 
 // ---------- garaj
 function showGarage() {
@@ -208,10 +210,34 @@ function start(id) {
   $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde${state.ghost ? ` · rekorun ${state.ghost.time.toFixed(1)} sn (hayalet)` : ''}</span>`;
   $('#hint').classList.remove('fade'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
   screen = 'game'; layout(); setScreen('game'); updateHud();
+  const WXN = { night: ['moon', 'GECE'], rain: ['drop', 'YAĞMUR'], snow: ['flake', 'KAR'] }, tags = [];
+  if (level.weather) tags.push(`<span class="tag">${ic(WXN[level.weather][0], '#cfe3ff', 2)}${WXN[level.weather][1]}</span>`);
+  tags.push(maxHits() === 1 ? `<span class="tag red">${ic('heart', '#fff', 2)}TEK CAN!</span>` : `<span class="tag">${ic('heart', '#ff4d5a', 2)}${maxHits()} CAN</span>`);
+  const it = $('#intro'); it.innerHTML = `<b>BÖLÜM ${level.id}</b><span class="nm">${level.name}</span><span class="tags">${tags.join('')}</span>`;
+  it.hidden = false; it.style.animation = 'none'; void it.offsetWidth; it.style.animation = ''; clearTimeout(introT); introT = setTimeout(() => (it.hidden = true), 1750);
+}
+let introT = 0;
+// Pixel perde: kareler köşeden köşeye kapanır, arkada ekran değişir, sonra açılır
+let wipe = null;
+const wipeCv = document.getElementById('wipe'), wg = wipeCv.getContext('2d');
+function go(fn) { if (wipe) return fn(); wipe = { t: 0, fn, out: false }; }
+function drawWipe(dt) {
+  if (!wipe) return;
+  const D = 0.22; wipe.t += dt;
+  if (!wipe.out && wipe.t >= D) { wipe.fn(); wipe.out = true; wipe.t = 0; }
+  const p = wipe.out ? 1 - wipe.t / D : wipe.t / D, W = innerWidth, H = innerHeight;
+  if (wipeCv.width !== W) { wipeCv.width = W; wipeCv.height = H; }
+  wg.clearRect(0, 0, W, H); wg.fillStyle = '#101317';
+  const C = 32, cols = Math.ceil(W / C), rows = Math.ceil(H / C);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const thr = (i + j) / (cols + rows), k = Math.max(0, Math.min(1, p * 1.8 - thr * 0.8)), sz = Math.ceil((C * k) / 4) * 4;
+    if (sz > 0) wg.fillRect(i * C + (C - sz) / 2, j * C + (C - sz) / 2, sz, sz);
+  }
+  if (wipe.out && wipe.t >= D) { wipe = null; wg.clearRect(0, 0, W, H); }
 }
 
 function updateHud() {
-  if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').innerHTML = Array.from({ length: maxHits() }, (_, i) => ic('heart', i < maxHits() - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
+  if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').classList.toggle('last', maxHits() - state.hits === 1 && state.hits > 0); $('#hits').innerHTML = Array.from({ length: maxHits() }, (_, i) => ic('heart', i < maxHits() - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
   $('#time').textContent = state.time.toFixed(1) + ' sn';
   $('#time').classList.toggle('over', state.hits > 0 || state.time > level.par);
 }
@@ -243,15 +269,15 @@ function finish(ok) {
   $('#res-coins').innerHTML = '';
   if (ok) {
     const rw = levelReward(prevStars, stars, perfect), w = addCoins(rw.total);
-    $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +${rw.total} <span class="gnote">(${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}) · toplam ${w.coins}</span>`;
-    for (let i = 0; i < 4; i++) setTimeout(() => sfx.coin(i), 1900 + i * 90);
+    $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +<span id="rc-n">0</span> <span class="gnote">(${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}) · toplam ${w.coins}</span>`;
+    const steps = 10; for (let i = 1; i <= steps; i++) setTimeout(() => { const el = document.getElementById('rc-n'); if (el) el.textContent = Math.round((rw.total * i) / steps); if (i % 2) sfx.coin(i >> 1); }, 1800 + i * 60);
   }
   $('#res-title').textContent = ok ? 'Park edildi!' : 'Araba hasar gördü';
   $('#res-stars').innerHTML = ok ? starsHtml(stars, 7) : '';
   $('#res-info').textContent = ok
     ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'} · 3 yıldız için: çarpmadan ${level.par} sn`
     : `${maxHits()} kez çarptın. Tekrar dene!`;
-  if (ok && saveGhost(level.id, state.rec, state.time)) $('#res-info').textContent += state.ghost ? ' · YENİ REKOR!' : '';
+  if (ok && saveGhost(level.id, state.rec, state.time) && state.ghost) $('#res-info').insertAdjacentHTML('beforeend', '<span class="newrec">YENİ REKOR!</span>');
   const hasNext = (ok || isCheat()) && LEVELS.some(l => l.id === level.id + 1);
   $('#res-next').hidden = !hasNext;
   $('#res-done').hidden = !(ok && !hasNext);
@@ -287,6 +313,14 @@ function update(dt) {
   }
   for (const p of s.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2; }
   s.sparks = s.sparks.filter(p => p.life > 0);
+  // egzoz: kalkışta ve yavaşken gaza basınca arka tampondan pixel duman
+  s.puffT = (s.puffT ?? 0) - dt; s.puffs ??= [];
+  if (inp.throttle !== 0 && Math.abs(s.car.v) < 130 && s.puffT <= 0) {
+    const bx = s.car.x - Math.sin(s.car.a) * 46, by = s.car.y + Math.cos(s.car.a) * 46;
+    s.puffs.push({ x: bx + (Math.random() - 0.5) * 10, y: by + (Math.random() - 0.5) * 10, vx: -Math.sin(s.car.a) * 20, vy: Math.cos(s.car.a) * 20, life: 1 }); s.puffT = 0.06;
+  }
+  for (const p of s.puffs) { p.x += p.vx * dt; p.y += p.vy * dt - 6 * dt; p.life -= dt * 1.3; }
+  s.puffs = s.puffs.filter(p => p.life > 0);
   // vites: geri vitese geçiş sesi
   const goingBack = s.car.v < -1 || (inp.throttle < 0 && s.car.v < 5);
   if (goingBack && !s.wasBack) sfx.gear(); s.wasBack = goingBack;
@@ -326,10 +360,16 @@ function frame(ts) {
   }
   else if (screen === 'home') drawMenuBg(ctx, homeBg ?? LEVELS[9], innerWidth, innerHeight, clock, view.dpr, 0.6);
   else drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr);
+  // son can: kenarlarda kırmızı nabız
+  if (screen === 'game' && state && !state.done && state.hits > 0 && maxHits() - state.hits === 1) {
+    const a = 0.18 + 0.12 * (Math.floor(clock * 3) & 1), e = 14; ctx.fillStyle = `rgba(255,40,50,${a})`;
+    ctx.fillRect(0, 0, innerWidth, e); ctx.fillRect(0, innerHeight - e, innerWidth, e); ctx.fillRect(0, 0, e, innerHeight); ctx.fillRect(innerWidth - e, 0, e, innerHeight);
+  }
   // ekran flaşı ve pixel konfeti (ekran uzayında)
   if (view.flash > 0) { ctx.globalAlpha = Math.min(1, view.flash) * 0.6; ctx.fillStyle = view.flashColor; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalAlpha = 1; view.flash -= dt * 2.2; }
   for (const p of confetti) { p.vy += 900 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, (Math.floor(p.life * 12) & 1) ? p.s : Math.max(2, p.s >> 1)); }
   confetti = confetti.filter(p => p.life > 0 && p.y < innerHeight + 20);
+  drawWipe(dt);
   requestAnimationFrame(frame);
 }
 
@@ -347,7 +387,7 @@ const stars = (n, px) => Array.from({ length: 3 }, (_, i) => ic('star', i < n ? 
 const starsHtml = (n, px) => Array.from({ length: 3 }, (_, i) => `<span class="pop" style="animation-delay:${0.1 + i * 0.26}s">${ic('star', i < n ? '#ffd34d' : '#00000040', px, i < n ? undefined : null)}</span>`).join('');
 
 // ---------- düğmeler
-$('#btn-menu').onclick = showMenu;
+$('#btn-menu').onclick = () => go(showMenu);
 $('#btn-restart').onclick = () => start(level.id);
 // ---------- hile modu (test)
 $('#btn-skip').onclick = () => { if (LEVELS.some(l => l.id === level.id + 1)) start(level.id + 1); else showMenu(); };
@@ -394,9 +434,9 @@ $('#rp-video').onclick = async () => {
     $('#rp-note').textContent = 'Video hazır. Kaydetmek için dokun.';
   } catch (e) { b.disabled = false; b.textContent = 'Videoyu indir'; $('#rp-note').textContent = 'Video hazırlanamadı: ' + (e.message || e); }
 };
-$('#res-next').onclick = () => start(level.id + 1);
-$('#res-menu').onclick = showMenu;
-$('#res-done').onclick = showMenu;
+$('#res-next').onclick = () => go(() => start(level.id + 1));
+$('#res-menu').onclick = () => go(showMenu);
+$('#res-done').onclick = () => go(showMenu);
 addEventListener('keydown', e => {
   if (screen !== 'game') return;
   if (e.code === 'KeyR') start(level.id);

@@ -657,6 +657,11 @@ export function drawScene(ctx, level, state, view, t) {
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
+  if (state.puffs) for (const p of state.puffs) { // egzoz dumanı
+    const sz = 2 + Math.round((1 - p.life) * 5); g.globalAlpha = Math.min(0.7, p.life * 0.9); g.fillStyle = p.life > 0.5 ? '#c9ccd1' : '#9aa0a8';
+    g.fillRect(Math.round(p.x / PX) - (sz >> 1), Math.round(p.y / PX) - (sz >> 1), sz, sz);
+  }
+  g.globalAlpha = 1;
   const c = state.car, b = carBox(c);
   if (art.night) {
     g.drawImage(art.night, 0, 0);
