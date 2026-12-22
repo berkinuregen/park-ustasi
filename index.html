@@ -29,14 +29,22 @@
     <div class="btns"><button id="ga-garage">Garaja git</button><button id="ga-back">Geri</button></div>
     <p class="ga-rates">Yaygın %60 · Nadir %27 · Epik %10 · Efsane %3<br>10 çekilişte en az 1 Epik · kopya araba coin olarak geri döner</p>
   </section>
+  <section id="missions" class="panel" hidden>
+    <h2 class="gtitle">Günlük Görevler</h2>
+    <p class="coins big" id="mi-coins"></p>
+    <p class="gnote" id="mi-streak"></p>
+    <div id="mi-list" class="mi-list"></div>
+    <p class="gnote">Yeni görevler her gün gece yarısı gelir.</p>
+    <div class="btns"><button id="mi-back" class="primary">Tamam</button></div>
+  </section>
   <section id="menu" class="panel" hidden>
     <div class="logo"><span class="p">P</span><div><h1>Park Ustası</h1><p>Çokobik Games</p></div></div>
     <div class="toprow"><p class="total" id="total"></p><p class="coins" id="coins"></p></div>
-    <div class="toprow"><button id="btn-garage" class="garage-btn">Garaj</button><button id="btn-gacha" class="garage-btn gacha-btn">Kapsül</button></div>
+    <div class="toprow"><button id="btn-garage" class="garage-btn">Garaj</button><button id="btn-gacha" class="garage-btn gacha-btn">Kapsül</button><button id="btn-missions" class="garage-btn miss-btn">Görevler<span id="miss-badge" class="badge" hidden></span></button></div>
     <div id="levels" class="grid"></div>
     <div class="pager"><button id="pg-prev" class="pg px" aria-label="Önceki"></button><span id="pg-label"></span><button id="pg-next" class="pg px" aria-label="Sonraki"></button></div>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.11 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.12 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
 
   <header id="hud" hidden>
@@ -70,6 +78,7 @@
     </div>
   </div></section>
 
+  <div id="toast" class="toast px" hidden></div>
   <div id="slam" hidden></div>
   <nav id="controls" hidden>
     <div class="side"><button class="pad" data-k="left" aria-label="Sola"></button><button class="pad" data-k="right" aria-label="Sağa"></button></div>

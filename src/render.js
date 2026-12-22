@@ -473,6 +473,41 @@ function paintBarrier(R, o) {
   R.disc(o.x, o.y, 5, () => '#2b2d31');
 }
 
+// ---------- yayalar: kaldırımlarda gidip gelen pixel insanlar (süs; çarpışma yok, kaldırımlar zaten engel)
+const SKIN = ['#f1c7a0', '#d9a273', '#a86b45', '#6e4630'], HAIR = ['#2b1d14', '#5a3a1f', '#c9a14a', '#1a1a1a', '#8c3b2b', '#d8d2c4'];
+const SHIRT = ['#e5484d', '#2f6fd6', '#38c172', '#ffd34d', '#c56bff', '#ff8a3d', '#f2ecdc', '#2c323a', '#ff4fa3', '#33c3d6'];
+function makeWalkers(level) {
+  const out = [], r = rng(level.id * 7 + 3 + (typeof level.id === 'string' ? level.id.length : 0));
+  for (const o of level.obstacles) {
+    if (o.type !== 'sidewalk') continue;
+    const vert = o.h > o.w, len = (vert ? o.h : o.w) - 30, wid = vert ? o.w : o.h, n = Math.min(4, Math.floor(len / 200));
+    for (let i = 0; i < n; i++) out.push({
+      x0: vert ? o.x : o.x - len / 2, y0: vert ? o.y - len / 2 : o.y, vert, len,
+      off: (r() - 0.5) * Math.max(0, wid - 22), speed: 14 + r() * 16, phase: r() * len * 2,
+      skin: SKIN[Math.floor(r() * SKIN.length)], hair: HAIR[Math.floor(r() * HAIR.length)], shirt: SHIRT[Math.floor(r() * SHIRT.length)], bag: r() < 0.25,
+    });
+    if (out.length > 28) break;
+  }
+  return out;
+}
+function drawWalkers(g, ws, t) {
+  for (const w of ws) {
+    const s = (w.phase + w.speed * t) % (w.len * 2), fwd = s < w.len, u = fwd ? s : w.len * 2 - s, dir = fwd ? 1 : -1;
+    const wx = w.vert ? w.x0 + w.off : w.x0 + u, wy = w.vert ? w.y0 + u : w.y0 + w.off;
+    const x = Math.round(wx / PX), y = Math.round(wy / PX), step = Math.floor(t * w.speed / 6) & 1;
+    // yön: ax ilerleme ekseni, px dik eksen (sanat pikseli)
+    const R = (a, b, c, d2, col) => { g.fillStyle = col; if (w.vert) g.fillRect(x + b, y + a * dir, d2, c); else g.fillRect(x + a * dir, y + b, c, d2); };
+    // gerçek oran: araba 33 piksel ≈ 1,8 m → omuz ~8, baş ~4 piksel
+    g.fillStyle = 'rgba(0,0,0,0.32)'; g.fillRect(x - 3, y - 2, 10, 9);
+    R(step ? 3 : -4, -3, 2, 2, '#15181c'); R(step ? -4 : 3, 1, 2, 2, '#15181c');          // ayaklar: adım adım
+    R(step ? 2 : -3, -3, 2, 2, '#3a414a'); R(step ? -3 : 2, 1, 2, 2, '#3a414a');
+    if (w.bag) R(-2, 4, 4, 3, '#8a5a2b');
+    R(-3, -5, 6, 10, '#15181c'); R(-2, -4, 4, 8, w.shirt);                                   // omuzlar (koyu kenarlı)
+    R(-2, -4, 1, 8, 'rgba(255,255,255,0.25)');
+    R(-3, -3, 6, 6, '#15181c'); R(-2, -2, 4, 4, w.skin); R(-2, -2, 3, 4, w.hair);            // baş: saç arkada, yüz önde
+  }
+}
+
 const artCache = new Map();
 export function levelArt(level) {
   const key = level.id + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
@@ -497,7 +532,7 @@ export function levelArt(level) {
   const g = bg.getContext('2d'); g.putImageData(R.img, 0, 0);
   if (atlasReady) for (const o of O) if (o.type === 'car') blitCar(g, o, parkedName(o));
   const world = document.createElement('canvas'); world.width = W; world.height = H;
-  const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d') };
+  const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d'), walkers: makeWalkers(level) };
   artCache.set(key, art); return art;
 }
 
@@ -541,6 +576,7 @@ export function drawScene(ctx, level, state, view, t) {
     const lim = -sp.w / 2 + 6 + (sp.w - 12) * state.parkProgress;
     for (const [x, y, lx, ly] of s.fill) if (ly > sp.h / 2 - 12 && ly < sp.h / 2 - 5 && lx > -sp.w / 2 + 6 && lx < lim) g.fillRect(x, y, 1, 1);
   }
+  if (art.walkers?.length) drawWalkers(g, art.walkers, t);
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);

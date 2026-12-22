@@ -91,7 +91,7 @@ export function recordVideo(level, rec, result, onProgress) {
         g.fillStyle = `rgba(10,12,15,${0.55 * k})`; g.fillRect(0, TOP, VW, VH - TOP - BOTTOM);
         const sc = 1 + (1 - k) * 1.5;
         g.save(); g.translate(VW / 2, VH * 0.42); g.scale(sc, sc);
-        text(g, result.ok ? 'PARK!' : 'KAZA!', 0, 0, 150, result.ok ? '#5cf08f' : '#ff4d5a', 'center'); g.restore();
+        text(g, result.ok ? (result.perfect ? 'MÜKEMMEL!' : 'PARK!') : 'KAZA!', 0, 0, result.perfect ? 112 : 150, result.perfect ? '#ffd34d' : result.ok ? '#5cf08f' : '#ff4d5a', 'center'); g.restore();
         if (result.ok) for (let i = 0; i < 3; i++) if (el - sim.duration > 0.3 + i * 0.2) glyph(g, STAR, VW / 2 - 150 + i * 110, VH * 0.47, 10, i < result.stars ? '#ffd34d' : '#4a4f57');
         text(g, result.ok ? `${result.time.toFixed(1)} sn · ${result.hits ? result.hits + ' çarpma' : 'hiç çarpmadan'}` : '3 kez çarptı', VW / 2, VH * 0.6, 44, '#ffffff', 'center');
       }

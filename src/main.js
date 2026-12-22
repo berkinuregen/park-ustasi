@@ -9,6 +9,7 @@ import { corners } from './geom.js';
 import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, drawPlayerPreview, carThumb } from './render.js';
 import { COLORS, CARS, RARITY, saveLook, swatch, colorOf, carById, loadWallet, levelReward, addCoins, pull, PULL_COST } from './garage.js';
 import { drawGacha, T_OPEN } from './gacha.js';
+import { loadDaily, describe as missionText, claimLogin, missionEvent, claimMission, claimable } from './missions.js';
 import { ic } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
@@ -63,6 +64,9 @@ function showMenu() {
   const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
   $('#total').innerHTML = `${ic('star', '#ffd34d', 3)} ${total} / ${LEVELS.length * 3}`;
   $('#coins').innerHTML = coinsHtml(loadWallet().coins);
+  const nc = claimable(); $('#miss-badge').hidden = !nc; $('#miss-badge').textContent = nc;
+  const lg = claimLogin();
+  if (lg) { $('#coins').innerHTML = coinsHtml(lg.total); setTimeout(() => { toast(`${ic('coin', '#ffd34d', 3)} Günlük ödül <b>+${lg.coins}</b> · ${lg.streak}. gün serisi`, 3600); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 80); }, 500); }
   setScreen('menu');
 }
 let menuPage = null;
@@ -112,6 +116,7 @@ function gachaReveal() {
 }
 $('#ga-pull').onclick = () => {
   const r = pull(); if (!r) return renderGacha();
+  const dm = missionEvent({ type: 'pull' }); if (dm.length) setTimeout(() => toast(`Görev tamam: <b>${missionText(dm[0])}</b>`), 2200);
   const def = r.car, col = def.paint ? playerLook().color : 'red';
   gacha = { t: 0, res: { ...r, color: RARITY[r.rarity].color, sprite: null }, revealed: false, rattles: 0 };
   onArtReady(() => { const im = new Image(); im.src = carThumb(def.id, col); im.onload = () => { if (gacha) gacha.res.sprite = im; }; });
@@ -120,6 +125,30 @@ $('#ga-pull').onclick = () => {
 $('#ga-garage').onclick = () => { const r = gacha?.res; if (r && !r.dup) changeLook({ model: r.car.id }); showGarage(); };
 $('#ga-back').onclick = showMenu;
 $('#btn-gacha').onclick = showGacha;
+
+// ---------- günlük görevler
+function showMissions() { screen = 'missions'; setScreen('missions'); renderMissions(); }
+function renderMissions() {
+  const d = loadDaily();
+  $('#mi-coins').innerHTML = coinsHtml(loadWallet().coins);
+  $('#mi-streak').textContent = d.streak ? `Giriş serisi: ${d.streak} gün (her gün ödül biraz artar)` : '';
+  $('#mi-list').innerHTML = d.missions.map((m, i) => {
+    const ready = m.prog >= m.goal && !m.claimed;
+    return `<div class="mi ${m.claimed ? 'done' : ''}"><span class="t">${missionText(m)}</span>
+      <button data-i="${i}" class="${ready ? 'ready' : ''}" ${ready ? '' : 'disabled'}>${m.claimed ? 'Alındı' : `${ic('coin', '#15181c', 2)} ${m.reward}`}</button>
+      <span class="bar"><i style="width:${Math.min(100, (100 * m.prog) / m.goal)}%"></i></span><span class="p">${Math.min(m.prog, m.goal)} / ${m.goal}</span></div>`;
+  }).join('');
+}
+$('#mi-list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const r = claimMission(+b.dataset.i); if (!r) return;
+  for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 80);
+  burst(b.getBoundingClientRect().left + 30, b.getBoundingClientRect().top, 40); renderMissions();
+});
+$('#btn-missions').onclick = showMissions;
+$('#mi-back').onclick = showMenu;
+let toastT = 0;
+function toast(html, ms = 3000) { const t = $('#toast'); t.innerHTML = html; t.hidden = false; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 function tickGacha(dt) {
   if (gacha) {
     gacha.t += dt;
@@ -131,7 +160,8 @@ function tickGacha(dt) {
 $('#g-done').onclick = showMenu;
 
 function setScreen(name) {
-  for (const id of ['menu', 'hud', 'result', 'garage', 'replay', 'gacha']) $('#' + id).hidden = true;
+  for (const id of ['menu', 'hud', 'result', 'garage', 'replay', 'gacha', 'missions']) $('#' + id).hidden = true;
+  if (name === 'missions') $('#missions').hidden = false;
   if (name === 'gacha') $('#gacha').hidden = false;
   if (name === 'replay') $('#replay').hidden = false;
   if (name === 'garage') $('#garage').hidden = false;
@@ -156,6 +186,7 @@ function start(id) {
 function updateHud() {
   if ($('#hits').dataset.n !== String(state.hits)) { $('#hits').dataset.n = state.hits; $('#hits').innerHTML = Array.from({ length: MAX_HITS }, (_, i) => ic('heart', i < MAX_HITS - state.hits ? '#ff4d5a' : '#4a4f57', 2)).join(''); }
   $('#time').textContent = state.time.toFixed(1) + ' sn';
+  $('#time').classList.toggle('over', state.hits > 0 || state.time > level.par);
 }
 
 function bump() {
@@ -172,10 +203,18 @@ function finish(ok) {
   const stars = ok ? starsFor(state.hits, state.time, level.par) : 0;
   state.result = { ok, stars, time: state.time, hits: state.hits }; state.video = null;
   const prevStars = loadProgress().stars[level.id] ?? 0;
+  // park kalitesi: merkeze uzaklık ve açı hatası (yön serbestse yakın olan yön)
+  const sp = level.spot, car = state.car, dA = (x) => Math.abs(Math.atan2(Math.sin(x), Math.cos(x)));
+  const errF = dA(car.a - sp.a), errR = dA(car.a - sp.a - Math.PI), backIn = errR < errF;
+  const angErr = sp.dir === 'forward' ? errF : sp.dir === 'reverse' ? errR : Math.min(errF, errR);
+  const perfect = ok && Math.hypot(car.x - sp.x, car.y - sp.y) < 5 && angErr < (2.5 * Math.PI) / 180;
+  state.result.perfect = perfect;
+  const doneMissions = missionEvent({ type: 'finish', ok, stars, hits: state.hits, perfect, backIn });
+  if (doneMissions.length) setTimeout(() => toast(`${ic('star', '#ffd34d', 2)} Görev tamam: <b>${missionText(doneMissions[0])}</b>`), ok ? 2300 : 1200);
   if (ok) saveStars(level.id, stars);
   $('#res-coins').innerHTML = '';
   if (ok) {
-    const rw = levelReward(prevStars, stars), w = addCoins(rw.total);
+    const rw = levelReward(prevStars, stars, perfect), w = addCoins(rw.total);
     $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +${rw.total} <span class="gnote">(${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}) · toplam ${w.coins}</span>`;
     for (let i = 0; i < 4; i++) setTimeout(() => sfx.coin(i), 1900 + i * 90);
   }
@@ -189,7 +228,8 @@ function finish(ok) {
   $('#res-done').hidden = !(ok && !hasNext);
   engineUpdate(false, 0); state.sensor = null;
   if (ok) {
-    navigator.vibrate?.([30, 40, 30]); sfx.park(); slam('PARK!', '#5cf08f');
+    navigator.vibrate?.(perfect ? [30, 40, 30, 40, 60] : [30, 40, 30]); sfx.park(); slam(perfect ? 'MÜKEMMEL!' : 'PARK!', perfect ? '#ffd34d' : '#5cf08f');
+    if (perfect) setTimeout(() => sfx.reveal('legend'), 350);
     view.flash = 0.5; view.flashColor = '#ffffff'; burst(innerWidth / 2, innerHeight * 0.42, 90);
     for (let i = 0; i < stars; i++) setTimeout(() => sfx.star(i), 1000 + i * 260);
   } else { sfx.fail(); slam('KAZA!', '#ff4d5a'); }
@@ -245,6 +285,7 @@ function frame(ts) {
     if (view.shake > 0.3) { view.ox += Math.round((Math.random() - 0.5) * view.shake * 2); view.oy += Math.round((Math.random() - 0.5) * view.shake * 2); view.shake *= Math.exp(-dt * 14); } else view.shake = 0;
     drawScene(ctx, level, state, view, clock); drawTargetArrow();
   }
+  else if (screen === 'missions') drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr);
   else if (screen === 'gacha') { drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr); tickGacha(dt); }
   else if (screen === 'replay' && replay) {
     replay.t += dt; if (replay.t > replay.sim.duration + 1.5) replay.t = 0;

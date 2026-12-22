@@ -62,8 +62,9 @@ export function saveWallet(w) { localStorage.setItem(WKEY, JSON.stringify(w)); }
 export function addCoins(n) { const w = loadWallet(); w.coins += n; saveWallet(w); return w; }
 
 // Bölüm ödülü: başarı + yıldız + ilk bitiriş + yeni yıldız
-export function levelReward(prevStars, stars) {
+export function levelReward(prevStars, stars, perfect = false) {
   const parts = [['Park', 10], ['Yıldız', 5 * stars]];
+  if (perfect) parts.push(['Mükemmel', 15]);
   if (!prevStars) parts.push(['İlk kez', 20]);
   if (stars > prevStars) parts.push(['Yeni yıldız', 10 * (stars - prevStars)]);
   return { total: parts.reduce((a, [, v]) => a + v, 0), parts };
