@@ -10,13 +10,21 @@
 <body>
   <canvas id="game"></canvas>
 
+  <section id="garage" class="panel" hidden>
+    <h2 class="gtitle">Garaj</h2>
+    <canvas id="gprev" class="gprev" width="600" height="320"></canvas>
+    <p id="gname" class="gname"></p>
+    <div id="gmodels" class="gmodels"></div>
+    <div id="gcolors" class="gcolors"></div>
+    <div class="btns"><button id="g-done" class="primary">Tamam</button></div>
+  </section>
   <section id="menu" class="panel" hidden>
     <div class="logo"><span class="p">P</span><div><h1>Park Ustası</h1><p>Çokobik Games</p></div></div>
-    <p class="total" id="total"></p>
+    <div class="toprow"><p class="total" id="total"></p><button id="btn-garage" class="garage-btn">Garaj</button></div>
     <div id="levels" class="grid"></div>
     <div class="pager"><button id="pg-prev" class="pg px" aria-label="Önceki"></button><span id="pg-label"></span><button id="pg-next" class="pg px" aria-label="Sonraki"></button></div>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.8 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.9 · 200 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
 
   <header id="hud" hidden>

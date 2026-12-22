@@ -6,7 +6,8 @@ import { LEVELS } from './levels.js';
 import { generate } from './gen.js';
 import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
 import { corners } from './geom.js';
-import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt } from './render.js';
+import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, drawPlayerPreview } from './render.js';
+import { COLORS, MODELS, saveLook, swatch, colorOf } from './garage.js';
 import { ic } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
@@ -93,8 +94,26 @@ $('#pg-prev').onclick = () => { menuPage--; showMenu(); };
 $('#pg-next').onclick = () => { menuPage++; showMenu(); };
 $('#levels').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.id); });
 
+// ---------- garaj
+function showGarage() {
+  screen = 'garage'; setScreen('garage'); renderGarage();
+}
+function renderGarage() {
+  const L = playerLook(), c = colorOf(L.color);
+  $('#gname').textContent = `${MODELS.find(m => m.id === L.model).name} · ${c.name}`;
+  $('#gmodels').innerHTML = MODELS.map(m => `<button class="gmodel ${m.id === L.model ? 'on' : ''}" data-m="${m.id}">${m.name}${m.id === 'melocar' ? '<span class="new">YENİ · neon</span>' : ''}</button>`).join('');
+  $('#gcolors').innerHTML = COLORS.map(k => `<button class="gcol ${k.id === L.color ? 'on' : ''}" data-c="${k.id}" style="background:${swatch(k)}" aria-label="${k.name}"></button>`).join('');
+  onArtReady(() => drawPlayerPreview($('#gprev')));
+}
+function changeLook(patch) { const L = { ...playerLook(), ...patch }; setPlayerLook(L); saveLook(L); sfx.click?.(); renderGarage(); }
+$('#gmodels').addEventListener('click', e => { const b = e.target.closest('.gmodel'); if (b) changeLook({ model: b.dataset.m }); });
+$('#gcolors').addEventListener('click', e => { const b = e.target.closest('.gcol'); if (b) changeLook({ color: b.dataset.c }); });
+$('#btn-garage').onclick = showGarage;
+$('#g-done').onclick = showMenu;
+
 function setScreen(name) {
-  for (const id of ['menu', 'hud', 'result']) $('#' + id).hidden = true;
+  for (const id of ['menu', 'hud', 'result', 'garage']) $('#' + id).hidden = true;
+  if (name === 'garage') $('#garage').hidden = false;
   $('#controls').hidden = name !== 'game';
   if (name === 'menu') $('#menu').hidden = false;
   if (name === 'game') $('#hud').hidden = false;

@@ -5,6 +5,7 @@
 import SPR from './sprites.json';
 import { toLocal, corners } from './geom.js';
 import { carBox } from './car.js';
+import { loadLook, colorOf, recolor, melocarCanvas, glowColor } from './garage.js';
 
 export const PX = 4 / 3;
 
@@ -65,12 +66,42 @@ atlas.src = 'sprites/cars.png';
 export const onArtReady = f => (atlasReady ? f() : readyCbs.push(f));
 const PARKED = Object.keys(SPR).filter(k => k !== 'player');
 const spriteCache = new Map();
+let look = loadLook();
+// Garajda seçim değişince oyuncu sprite'larını yeniden üret
+export function setPlayerLook(l) { look = { ...l }; for (const k of [...spriteCache.keys()]) if (k.startsWith('player:')) spriteCache.delete(k); }
+export const playerLook = () => look;
+// Garaj önizlemesi: oyuncu arabasını tuvale tam sayı ölçekle, ortalı ve hafif gölgeli çiz
+export function drawPlayerPreview(cv) {
+  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
+  if (!atlasReady && look.model !== 'melocar') return;
+  const spr = spriteCanvas('player'), sc = Math.max(1, Math.floor(Math.min(cv.width / (spr.height + 10), cv.height / (spr.width + 10))));
+  g.save(); g.translate(cv.width / 2, cv.height / 2); g.rotate(Math.PI / 2);
+  if (look.model === 'melocar') { const gl = spriteCanvas('player', 'glow'); g.globalAlpha = 0.9; g.drawImage(gl, -gl.width * sc / 2, -gl.height * sc / 2, gl.width * sc, gl.height * sc); g.globalAlpha = 1; }
+  g.globalAlpha = 0.35; g.drawImage(spriteCanvas('player', 'shadow'), -spr.width * sc / 2 + 2 * sc, -spr.height * sc / 2 - 3 * sc, spr.width * sc, spr.height * sc); g.globalAlpha = 1;
+  g.drawImage(spr, -spr.width * sc / 2, -spr.height * sc / 2, spr.width * sc, spr.height * sc); g.restore();
+}
 function spriteCanvas(name, variant = 'base') {
   const key = name + ':' + variant; if (spriteCache.has(key)) return spriteCache.get(key);
-  const [sx, sy, sw, sh] = SPR[name];
-  const c = document.createElement('canvas'); c.width = sw; c.height = sh; const g = c.getContext('2d');
-  g.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
-  if (name === 'player') pinkify(g, sw, sh);
+  const c = document.createElement('canvas'); let g, sw, sh;
+  if (name === 'player' && look.model === 'melocar') {
+    const m = melocarCanvas(colorOf(look.color)); sw = c.width = m.width; sh = c.height = m.height; g = c.getContext('2d'); g.drawImage(m, 0, 0);
+  } else {
+    const [sx, sy] = SPR[name]; [sw, sh] = SPR[name].slice(2); c.width = sw; c.height = sh; g = c.getContext('2d');
+    g.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
+    if (name === 'player') recolor(g, sw, sh, colorOf(look.color));
+  }
+  if (variant === 'glow') { // neon alt ışık: arabanın çevresinde 3 piksellik, dama desenli hale
+    const src = g.getImageData(0, 0, sw, sh).data, P2 = 4, W2 = sw + P2 * 2, H2 = sh + P2 * 2, o = document.createElement('canvas'); o.width = W2; o.height = H2;
+    const og = o.getContext('2d'), im = og.createImageData(W2, H2), col = glowColor(colorOf(look.color)).match(/\w\w/g).map(h => parseInt(h, 16));
+    const solid = (x, y) => x >= 0 && y >= 0 && x < sw && y < sh && src[(y * sw + x) * 4 + 3] > 0;
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+      let dmin = 9; for (let dy = -P2; dy <= P2; dy++) for (let dx = -P2; dx <= P2; dx++) if (solid(x - P2 + dx, y - P2 + dy)) dmin = Math.min(dmin, Math.max(Math.abs(dx), Math.abs(dy)));
+      if (dmin > P2) continue;
+      const a = dmin <= 1 ? 1 : dmin === 2 ? 0.75 : dmin === 3 ? ((x + y) & 1 ? 0.45 : 0) : ((x + y) % 3 === 0 ? 0.3 : 0);
+      const i = (y * W2 + x) * 4; im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = a * 255;
+    }
+    og.putImageData(im, 0, 0); spriteCache.set(key, o); return o;
+  }
   if (variant === 'shadow') { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000'; g.fillRect(0, 0, sw, sh); }
   if (variant === 'hurt') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,70,50,0.55)'; g.fillRect(0, 0, sw, sh); }
   if (variant === 'brake' || variant === 'reverse') {
@@ -82,22 +113,6 @@ function spriteCanvas(name, variant = 'base') {
     else { g.fillStyle = '#ffffff'; g.fillRect(l + 8, sh - 3, 3, 2); g.fillRect(r - 10, sh - 3, 3, 2); }
   }
   spriteCache.set(key, c); return c;
-}
-// Oyuncu arabası: kırmızı gövde pikselleri pembeye (ton kaydırma; açık/koyu tonlar korunur, beyaz şeritler ve camlar değişmez)
-function pinkify(g, w, h) {
-  const im = g.getImageData(0, 0, w, h), d = im.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (!d[i + 3]) continue;
-    const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, c = mx - mn;
-    if (c < 0.18 || mx !== r) continue;
-    let hue = ((gg - b) / c) * 60; if (hue < 0) hue += 360;
-    if (hue > 25 && hue < 330) continue;
-    const sat = c / (1 - Math.abs(2 * l - 1) || 1);
-    const L2 = Math.min(0.88, l * 0.85 + 0.2), S2 = Math.min(1, sat * 0.85), H2 = 328;
-    const C2 = (1 - Math.abs(2 * L2 - 1)) * S2, X = C2 * (1 - Math.abs(((H2 / 60) % 2) - 1)), m = L2 - C2 / 2;
-    d[i] = (C2 + m) * 255; d[i + 1] = m * 255; d[i + 2] = (X + m) * 255; // 300-360 aralığı: R=C, G=0, B=X
-  }
-  g.putImageData(im, 0, 0);
 }
 const parkedName = o => PARKED[Math.abs(Math.round(o.x * 31 + o.y * 17 + o.a * 97)) % PARKED.length];
 
@@ -522,6 +537,10 @@ export function drawScene(ctx, level, state, view, t) {
   for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
   // oyuncu
   const c = state.car, b = carBox(c);
+  if (atlasReady && look.model === 'melocar') { // neon alt ışık, hafifçe nabız atar
+    const gl = spriteCanvas('player', 'glow'), x = Math.round(b.x / PX), y = Math.round(b.y / PX);
+    g.save(); g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5); g.translate(x, y); g.rotate(b.a); g.drawImage(gl, -Math.floor(gl.width / 2), -Math.floor(gl.height / 2)); g.restore();
+  }
   if (atlasReady) blitCar(g, b, 'player', state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
   else { g.save(); g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a); g.fillStyle = '#e63946'; g.fillRect(-16, -32, 32, 64); g.restore(); }
   // park sensörü çubukları
