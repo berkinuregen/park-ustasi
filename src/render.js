@@ -33,6 +33,11 @@ class Raster {
     let c = this.cache.get(hex); if (!c) this.cache.set(hex, (c = rgb(hex)));
     const i = (y * this.w + x) * 4, d = this.d; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
   }
+  mix(x, y, hex, f) {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h || !hex) return;
+    let c = this.cache.get(hex); if (!c) this.cache.set(hex, (c = rgb(hex)));
+    const i = (y * this.w + x) * 4, d = this.d; d[i] += (c[0] - d[i]) * f; d[i + 1] += (c[1] - d[i + 1]) * f; d[i + 2] += (c[2] - d[i + 2]) * f;
+  }
   // Döndürülmüş kutuyu pixel pixel doldur: fn(lx, ly, x, y) bir renk ya da null döndürür (lx, ly: kutunun yerel dünya koordinatı)
   obb(b, fn, pad = 0) {
     const cs = corners({ ...b, w: b.w + pad * 2, h: b.h + pad * 2 });
@@ -178,22 +183,278 @@ function paintCone(R, o) {
   });
 }
 
+// ---------- zemin malzemeleri, boya, binalar, süsler
+const PAINT = { paint: ['#ece8dc', '#bdb9ae'], yellow: ['#e8c03a', '#b39532'] };
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100',
+  G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
+  M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101', S: '011100010001110',
+  T: '111010010010010', U: '101101101101111', V: '101101101101010', Y: '101101010010010', Z: '111001010100111',
+  0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110', 4: '101101111001001', 5: '111100110001110',
+  6: '011100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001110', '-': '000000111000000', ' ': '000000000000000',
+};
+// Pixel yazı: (cx, cy) ortalı, s sanat pikseli ölçek
+function paintText(R, cx, cy, text, s, cols, wear = 0.1) {
+  const t = text.toUpperCase().replace(/İ/g, 'I').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ş/g, 'S').replace(/Ç/g, 'C').replace(/Ğ/g, 'G');
+  const W = t.length * 4 * s - s, x0 = Math.round(cx / PX - W / 2), y0 = Math.round(cy / PX - 2.5 * s);
+  [...t].forEach((ch, i) => {
+    const g = FONT[ch] ?? FONT[' '];
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r * 3 + c] === '1')
+      for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) { const x = x0 + i * 4 * s + c * s + a, y = y0 + r * s + b; R.put(x, y, hash(x, y, 31) < wear ? cols[1] : cols[0]); }
+  });
+}
+
+function paintConcrete(R, x0 = 0, y0 = 0, x1 = R.w, y1 = R.h) {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const n = hash(x, y, 2), m = hash(x >> 4, y >> 4, 9);
+    let c = n < 0.08 ? '#74787e' : n > 0.94 ? '#8f9399' : m < 0.2 && ((x + y) & 1) ? '#7a7e84' : '#82868c';
+    if ((Math.round(x * PX) % 96 < PX) || (Math.round(y * PX) % 96 < PX)) c = '#6c7076';
+    R.put(x, y, c);
+  }
+}
+
+function paintZone(R, z) {
+  R.obb(z, (lx, ly, x, y) => {
+    const n = hash(x, y, 17);
+    if (z.mat === 'void') return n < 0.05 ? '#14171b' : '#0e1013';
+    if (z.mat === 'concrete') return n < 0.08 ? '#8b8a85' : n > 0.93 ? '#a8a7a1' : (Math.abs(lx) > z.w / 2 - 2 || Math.abs(ly) > z.h / 2 - 2) ? '#77766f' : '#9a9993';
+    if (z.mat === 'grass') return n < 0.1 ? C.grassDot : C.grass[(x * 3 + y * 5) % 3];
+    return null;
+  });
+}
+
+function paintLight(R, o) { // lamba ışık havuzu: dama desenli hafif aydınlatma
+  R.disc(o.x, o.y, o.r, (d, dx, dy, x, y) => { const f = 1 - d / o.r; if (f > 0.15 && hash(x, y, 41) < f * 0.8 && ((x + y) & 1)) R.mix(x, y, '#f6e7b0', 0.16); return null; });
+}
+
+function paintLineSeg(R, p) {
+  const cols = PAINT[p.color] ?? PAINT.paint, len = Math.hypot(p.x2 - p.x1, p.y2 - p.y1), ux = (p.x2 - p.x1) / len, uy = (p.y2 - p.y1) / len, hw = p.w / 2;
+  const x0 = Math.floor((Math.min(p.x1, p.x2) - hw) / PX), x1 = Math.ceil((Math.max(p.x1, p.x2) + hw) / PX);
+  const y0 = Math.floor((Math.min(p.y1, p.y2) - hw) / PX), y1 = Math.ceil((Math.max(p.y1, p.y2) + hw) / PX);
+  for (let y = Math.max(0, y0); y <= Math.min(R.h - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(R.w - 1, x1); x++) {
+    const wx = (x + 0.5) * PX - p.x1, wy = (y + 0.5) * PX - p.y1, t = wx * ux + wy * uy;
+    if (t < 0 || t > len || Math.abs(wx * uy - wy * ux) > hw) continue;
+    if (p.dash && t % (p.dash[0] + p.dash[1]) > p.dash[0]) continue;
+    R.put(x, y, hash(x, y, 3) < 0.12 ? cols[1] : cols[0]);
+  }
+}
+function paintArrow(R, p) {
+  const len = p.len, hl = 24;
+  R.obb({ x: p.x, y: p.y, w: 34, h: len, a: p.a }, (lx, ly, x, y) => {
+    const fromTip = ly + len / 2;
+    const on = fromTip < hl ? Math.abs(lx) <= (fromTip / hl) * 16 : Math.abs(lx) <= 4.5;
+    return on ? (hash(x, y, 4) < 0.14 ? PAINT.paint[1] : PAINT.paint[0]) : null;
+  });
+}
+function paintZebra(R, p) {
+  R.obb(p, (lx, ly, x, y) => (Math.floor((lx + p.w / 2) / 13) % 2 === 0 ? (hash(x, y, 5) < 0.15 ? PAINT.paint[1] : PAINT.paint[0]) : null));
+}
+function paintHatch(R, p) {
+  const cols = PAINT[p.color] ?? PAINT.yellow;
+  R.obb(p, (lx, ly, x, y) => {
+    const e = Math.min(p.w / 2 - Math.abs(lx), p.h / 2 - Math.abs(ly));
+    if (e < 3) return cols[0];
+    return (((lx + ly) % 18) + 18) % 18 < 5 ? (hash(x, y, 6) < 0.15 ? cols[1] : cols[0]) : null;
+  });
+}
+
+// Gölge: kutunun sağ-altına kaydırılmış koyulaştırma (yüksek nesneler)
+function shadowBox(R, o, off = 7, f = 0.38) { R.obb({ ...o, x: o.x + off, y: o.y + off * 1.2 }, (lx, ly, x, y) => { R.mix(x, y, '#000000', f); return null; }); }
+
+const ROOF = {
+  market: ['#b9bcc2', '#a8abb1', '#cfd2d7'], mall: ['#a3afbb', '#929eaa', '#bcc6d0'], office: ['#8f98a3', '#7f8893', '#a7afb8'], flat: ['#9a9da3', '#8a8d93', '#b0b3b8'],
+  shop: ['#c9b48f', '#b8a37f', '#dcc9a6'], shop2: ['#a8b8a0', '#97a790', '#bccbb4'], brick: ['#6b5f57', '#5e534c', '#7f736a'], brick2: ['#7a6a5c', '#6c5d50', '#8e7d6e'],
+  house: ['#b5553c', '#94402c', '#c96a4f'], house2: ['#8e5a45', '#704434', '#a66d56'],
+};
+const SIGN = { market: '#c8372d', mall: '#2f6fd6', office: '#2c5aa0', shop: '#b5651d' };
+function paintBuilding(R, o) {
+  const [base, dark, light] = ROOF[o.style] ?? ROOF.flat, pitched = o.style.startsWith('house');
+  shadowBox(R, o, 9, 0.42);
+  R.obb(o, (lx, ly, x, y) => {
+    const ex = o.w / 2 - Math.abs(lx), ey = o.h / 2 - Math.abs(ly), e = Math.min(ex, ey), n = hash(x, y, 51);
+    if (e < 1.4) return '#2b2d31';
+    if (pitched) { // kırma çatı: uzun eksende mahya, iki yan farklı ışıkta, kiremit sıraları
+      const along = o.w >= o.h, d = along ? ly : lx, ridge = Math.abs(d) < 2;
+      if (ridge) return '#5e2a1d';
+      const row = Math.floor((along ? Math.abs(ly) : Math.abs(lx)) / 7);
+      const tile = (along ? Math.floor((lx + row * 5) / 10) : Math.floor((ly + row * 5) / 10)) & 1;
+      if ((along ? Math.abs(ly) : Math.abs(lx)) % 7 < 1.4) return dark;
+      const lit = d < 0;
+      return lit ? (tile ? light : base) : (tile ? base : dark);
+    }
+    if (e < 6) return ly < 0 || lx < 0 ? light : dark; // parapet
+    if (e < 7.4) return dark;
+    return n < 0.1 ? dark : n > 0.92 ? light : base; // çakıl dokulu düz çatı
+  });
+  if (!pitched) { // çatı üstü: her binaya farklı donanım (güneş paneli, çatı penceresi, su deposu, klima)
+    const r = rng(Math.round(o.x * 13 + o.y * 7)), n = Math.max(1, Math.round((o.w * o.h) / 30000));
+    const kind = o.sign ? 'ac' : ['ac', 'solar', 'sky', 'tank', 'solar', 'sky'][Math.floor(r() * 6)];
+    const iw = o.w - 34, ih = o.h - 34;
+    if (kind === 'solar' && iw > 50 && ih > 50) { // panel sıraları
+      const cols = Math.max(1, Math.floor(iw / 56)), rows = Math.max(1, Math.floor(ih / 40));
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        if (r() < 0.15) continue;
+        const u = { x: o.x - iw / 2 + 28 + i * (iw / cols), y: o.y - ih / 2 + 20 + j * (ih / rows), w: 46, h: 28, a: 0 };
+        shadowBox(R, u, 2, 0.3);
+        R.obb(u, (lx, ly) => (Math.min(23 - Math.abs(lx), 14 - Math.abs(ly)) < 1.4 ? '#c7ccd2' : (Math.round(lx + 23) % 9 < 1.4 || Math.round(ly + 14) % 7 < 1.4) ? '#4a6f9e' : (lx + ly < -10 ? '#3a5a88' : '#2c4670')));
+      }
+    } else if (kind === 'sky' && iw > 40 && ih > 40) { // çatı pencereleri
+      const cols = Math.max(1, Math.floor(iw / 70)), rows = Math.max(1, Math.floor(ih / 70));
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const u = { x: o.x - iw / 2 + (i + 0.5) * (iw / cols), y: o.y - ih / 2 + (j + 0.5) * (ih / rows), w: 30, h: 30, a: 0 };
+        R.obb(u, (lx, ly) => (Math.min(15 - Math.abs(lx), 15 - Math.abs(ly)) < 2.5 ? '#d9dde2' : (lx - ly > 4 && lx - ly < 9) ? '#e8f6ff' : '#8fc7e6'));
+      }
+    } else if (kind === 'tank') { // su deposu
+      const tx = o.x + (r() - 0.5) * iw * 0.5, ty = o.y + (r() - 0.5) * ih * 0.5, tr = 16;
+      R.disc(tx + 4, ty + 5, tr, (d, dx, dy, x, y) => { R.mix(x, y, '#000', 0.35); return null; });
+      R.disc(tx, ty, tr, (d, dx, dy) => (d > tr - PX ? '#2b2d31' : d < 4 ? '#6b7078' : dx + dy < -5 ? '#d7dbe0' : '#aeb3b9'));
+    }
+    for (let i = 0; i < (kind === 'ac' ? n : Math.ceil(n / 2)); i++) {
+      const u = { x: o.x - o.w / 2 + 30 + r() * (o.w - 60), y: o.y - o.h / 2 + 30 + r() * (o.h - 60), w: 26, h: 20, a: 0 };
+      shadowBox(R, u, 3, 0.35);
+      R.obb(u, (lx, ly, x, y) => (Math.min(u.w / 2 - Math.abs(lx), u.h / 2 - Math.abs(ly)) < 1.4 ? '#3a3d42' : Math.abs(lx) < 6 && Math.abs(ly) < 6 ? '#5d6168' : (Math.floor(ly / 2.7) & 1 ? '#c3c6cb' : '#aeb2b8')));
+    }
+  } else { // baca
+    const ch = { x: o.x + o.w * 0.22, y: o.y - o.h * 0.18, w: 22, h: 22, a: 0 };
+    shadowBox(R, ch, 4); R.obb(ch, (lx, ly) => (Math.min(11 - Math.abs(lx), 11 - Math.abs(ly)) < 1.4 ? '#2b2d31' : Math.min(11 - Math.abs(lx), 11 - Math.abs(ly)) < 4 ? '#9b6b52' : '#3b302b'));
+  }
+  if (o.awning) { // tente: alt kenarda kırmızı-beyaz çizgili
+    const col = o.style === 'mall' ? ['#2f6fd6', '#eef2f7'] : ['#d23b31', '#f3eee4'];
+    R.obb({ x: o.x, y: o.y + o.h / 2 - 9, w: o.w - 4, h: 18, a: 0 }, (lx, ly, x, y) => (ly > 7 ? '#2b2d31' : Math.floor((lx + o.w) / 12) & 1 ? col[0] : col[1]));
+  }
+  if (o.sign) { // tabela
+    const s = o.sign.length > 4 ? 3 : 4, tw = (o.sign.length * 4 * s - s) * PX, th = 5 * s * PX;
+    const vertical = o.h > o.w * 2, sx = o.x, sy = vertical ? o.y : o.y - (o.awning ? 6 : 0);
+    if (vertical) {
+      R.obb({ x: sx, y: sy, w: th + 16, h: o.sign.length * 6 * s * PX + 10, a: 0 }, (lx, ly, x, y) => (Math.min((th + 16) / 2 - Math.abs(lx), 999) < 1.4 ? '#2b2d31' : SIGN[o.style] ?? '#b5651d'));
+      [...o.sign].forEach((ch, i) => paintText(R, sx, sy - ((o.sign.length - 1) / 2 - i) * 6 * s * PX, ch, s, ['#fff8e6', '#e9dcc0'], 0));
+    } else {
+      R.obb({ x: sx, y: sy, w: tw + 20, h: th + 14, a: 0 }, (lx, ly) => (Math.min((tw + 20) / 2 - Math.abs(lx), (th + 14) / 2 - Math.abs(ly)) < 1.4 ? '#2b2d31' : SIGN[o.style] ?? '#c8372d'));
+      paintText(R, sx, sy, o.sign, s, ['#fff8e6', '#e9dcc0'], 0);
+    }
+  }
+}
+
+function paintGarden(R, o) {
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly)), n = hash(x, y, 61);
+    if (e < 3) return ((x + y) % 3 === 0) ? '#8a8378' : '#f3efe6'; // beyaz çit
+    if (e < 4.4) return '#5d574e';
+    if (n < 0.015) return C.flower[Math.floor(hash(x, y, 62) * 3)];
+    if (n < 0.09) return C.grassDot;
+    return C.grass[(x * 3 + y * 5 + Math.floor(n * 9)) % 3];
+  });
+}
+function paintHedge(R, o) {
+  shadowBox(R, o, 4, 0.35);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly)), n = hash(x >> 1, y >> 1, 63);
+    if (e < 1.4) return C.bushOut;
+    if (e < 3 && (ly < 0 || lx < 0)) return C.bushHi;
+    return n < 0.25 ? C.bushHi : n < 0.6 ? C.bushMid : C.bush;
+  });
+}
+function paintWallStyled(R, o) {
+  if (!o.style || o.style === 'hazard') return paintWall(R, o);
+  shadowBox(R, o, 5, 0.35);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly)), n = hash(x, y, 71);
+    if (e < 1.4) return '#2b2d31';
+    if (o.style === 'brick') { const row = Math.floor((ly + o.h) / 6), off = row & 1 ? 6 : 0; if (((ly + o.h) % 6) < 1.4 || ((lx + o.w + off) % 12) < 1.4) return '#8e8578'; return n < 0.2 ? '#93432f' : '#a94e37'; }
+    if (o.style === 'plain') return e < 3 ? '#f1ece0' : n < 0.1 ? '#cfc8b9' : '#ddd6c8';
+    return e < 4 && (ly < 0 || lx < 0) ? '#b3b7bc' : n < 0.08 ? '#8c9096' : '#9da1a7'; // beton
+  });
+}
+function paintPillar(R, o) {
+  shadowBox(R, o, 5, 0.4);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return '#26282c';
+    if (e < 6) return Math.floor((x + y) / 3) % 2 ? C.hazY : C.hazK;
+    return lx + ly < -6 ? '#c3c6cb' : '#a3a7ad';
+  });
+}
+function paintBin(R, o) {
+  shadowBox(R, o, 4, 0.38);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return '#17231b';
+    if (Math.abs(ly) < 1.2) return '#1d3324';
+    if (e < 3.5) return lx < 0 || ly < 0 ? '#4f9a69' : '#24533a';
+    return Math.floor(lx / 4) & 1 ? '#2f6b45' : '#357a4e';
+  });
+}
+function paintBooth(R, o) {
+  shadowBox(R, o, 6, 0.4);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return '#2b2d31'; if (e < 5) return '#2f6fd6'; if (e < 8) return '#9fd3ee';
+    return hash(x, y, 81) < 0.1 ? '#d6d6cf' : '#ecece6';
+  });
+}
+function paintShelter(R, o) {
+  shadowBox(R, o, 6, 0.3);
+  R.obb(o, (lx, ly, x, y) => {
+    const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
+    if (e < 1.4) return '#2b2d31'; if (e < 4) return '#6b7078';
+    return (((lx - ly) % 22) + 22) % 22 < 3 ? '#d7efff' : '#8fc7e6';
+  });
+}
+function paintRound(R, o) {
+  const pal = { bollard: ['#3a2c08', '#f0be28', '#fff0a8'], lamp: ['#22252a', '#6b7078', '#e9edf1'], hydrant: ['#4a0f0c', '#d8342c', '#ff8a7e'] }[o.type] ?? ['#222', '#888', '#ddd'];
+  R.disc(o.x + 2, o.y + 3, o.r, () => '#1f2226');
+  R.disc(o.x, o.y, o.r, (d, dx, dy) => (d > o.r - PX ? pal[0] : d < o.r * 0.45 && o.type !== 'bollard' ? pal[2] : dx + dy < -o.r * 0.4 ? pal[2] : pal[1]));
+}
+function paintTree(R, o) {
+  R.disc(o.x + 6, o.y + 8, o.r, (d, dx, dy, x, y) => { R.mix(x, y, '#000000', 0.35); return null; });
+  R.disc(o.x, o.y, o.r, (d, dx, dy, x, y) => {
+    if (d > o.r - PX * 1.1) return '#1f4a1c';
+    const l = (-dx - dy) / o.r, n = hash(x >> 1, y >> 1, 91);
+    if (l > 0.55 && n < 0.6) return '#9ad66a';
+    if (l > 0.1) return n < 0.35 ? '#7cc155' : '#5aa043';
+    if (l < -0.5) return n < 0.4 ? '#2f6a28' : '#3a7a30';
+    return n < 0.3 ? '#4a8f3a' : '#3f7d2f';
+  });
+}
+function paintCart(R, o) {
+  R.obb({ x: o.x, y: o.y, w: 16, h: 22, a: o.a }, (lx, ly, x, y) => {
+    const e = Math.min(8 - Math.abs(lx), 11 - Math.abs(ly));
+    if (ly < -9) return '#c8372d';
+    return e < 1.5 ? '#8d939a' : (Math.round(lx + 8) % 4 < 1.4 || Math.round(ly + 11) % 4 < 1.4) ? '#b8bec4' : null;
+  });
+}
+function paintBarrier(R, o) {
+  const ux = Math.sin(o.a), uy = -Math.cos(o.a);
+  for (let t = 0; t <= o.len; t += PX * 0.7) for (const off of [-1.2, 1.2]) {
+    const x = Math.round((o.x + ux * t - uy * off) / PX), y = Math.round((o.y + uy * t + ux * off) / PX);
+    R.put(x, y, Math.floor(t / 10) & 1 ? '#d23b31' : '#f3eee4');
+  }
+  R.disc(o.x, o.y, 5, () => '#2b2d31');
+}
+
 const artCache = new Map();
 export function levelArt(level) {
   const key = level.id + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
   const W = Math.round(level.w / PX), H = Math.round(level.h / PX);
-  const R = new Raster(W, H);
-  paintGround(R);
+  const R = new Raster(W, H), O = level.obstacles, D = level.deco ?? [], PT = level.paint ?? [];
+  const each = (arr, type, f) => { for (const o of arr) if (o.type === type) f(R, o); };
+  if (level.ground === 'concrete') paintConcrete(R); else paintGround(R);
+  each(PT, 'zone', paintZone);
+  each(D, 'light', paintLight);
   for (const l of level.lines) paintLines(R, l);
-  for (const o of level.obstacles) if (o.type === 'sidewalk') paintSidewalk(R, o);
-  for (const o of level.obstacles) if (o.type === 'planter') paintPlanter(R, o);
-  for (const o of level.obstacles) if (o.type === 'wall') paintWall(R, o);
-  for (const o of level.obstacles) if (o.type === 'cone') paintCone(R, o);
+  each(PT, 'line', paintLineSeg); each(PT, 'arrow', paintArrow); each(PT, 'zebra', paintZebra); each(PT, 'hatch', paintHatch);
+  for (const t of PT) if (t.type === 'text') paintText(R, t.x, t.y, t.text, t.s, PAINT[t.color] ?? PAINT.paint, 0.15);
+  each(O, 'sidewalk', paintSidewalk); each(O, 'garden', paintGarden); each(O, 'planter', paintPlanter); each(O, 'hedge', paintHedge);
+  each(D, 'tree', paintTree);
+  each(O, 'wall', paintWallStyled); each(O, 'pillar', paintPillar); each(O, 'bin', paintBin);
+  each(O, 'building', paintBuilding); each(O, 'booth', paintBooth); each(O, 'shelter', paintShelter);
+  each(O, 'cone', paintCone); for (const o of O) if (o.type === 'bollard' || o.type === 'lamp' || o.type === 'hydrant') paintRound(R, o);
+  each(D, 'cart', paintCart); each(D, 'barrier', paintBarrier);
   for (let x = 0; x < W; x++) { R.put(x, 0, C.border); R.put(x, H - 1, C.border); }
   for (let y = 0; y < H; y++) { R.put(0, y, C.border); R.put(W - 1, y, C.border); }
   const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
   const g = bg.getContext('2d'); g.putImageData(R.img, 0, 0);
-  if (atlasReady) for (const o of level.obstacles) if (o.type === 'car') blitCar(g, o, parkedName(o));
+  if (atlasReady) for (const o of O) if (o.type === 'car') blitCar(g, o, parkedName(o));
   const world = document.createElement('canvas'); world.width = W; world.height = H;
   const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d') };
   artCache.set(key, art); return art;

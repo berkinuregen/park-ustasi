@@ -15,7 +15,7 @@ const out = process.argv[2], url = process.argv[3];
   await d.goto(url); await d.waitForTimeout(400); await d.screenshot({ path: `${out}/desk_menu.png` });
   await d.click('.lvl[data-id="1"]'); await d.waitForTimeout(300);
   await d.keyboard.down('ArrowUp');
-  for (const t0 = Date.now(); Date.now() - t0 < 8000;) { const y = await d.evaluate(() => window.__park.state.car.y); if (y < 356) break; await d.waitForTimeout(5); }
+  for (const t0 = Date.now(); Date.now() - t0 < 8000;) { const y = await d.evaluate(() => window.__park.state.car.y); if (y < 385) break; await d.waitForTimeout(5); }
   await d.keyboard.up('ArrowUp'); await d.screenshot({ path: `${out}/desk_drive.png` });
   await d.waitForTimeout(3500);
   const st = await d.evaluate(() => ({ s: window.__park.screen, c: window.__park.state.car, done: window.__park.state.done, hits: window.__park.state.hits, res: document.querySelector('#result').hidden ? null : document.querySelector('#res-title').textContent }));

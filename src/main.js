@@ -5,7 +5,7 @@ pixelFont.load().then(f => document.fonts.add(f)).catch(() => {});
 import { LEVELS } from './levels.js';
 import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
 import { corners } from './geom.js';
-import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX } from './render.js';
+import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt } from './render.js';
 import { ic } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
@@ -235,4 +235,4 @@ onArtReady(() => {}); // görseller yüklenince sahne kendini yeniler (önbellek
 layout(); showMenu(); requestAnimationFrame(frame);
 
 // test ve hata ayıklama için (oyunu etkilemez)
-window.__park = { get state() { return state; }, get screen() { return screen; }, start, LEVELS };
+window.__park = { get state() { return state; }, get screen() { return screen; }, start, LEVELS, artPng: id => levelArt(LEVELS.find(l => l.id === id)).bg.toDataURL() };

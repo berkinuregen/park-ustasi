@@ -4,7 +4,7 @@ import { CAR } from './car.js';
 
 // Noktanın engele uzaklığı (dünya birimi; içerideyse 0)
 function pointDist(o, px, py) {
-  if (o.type === 'cone') return Math.max(0, Math.hypot(px - o.x, py - o.y) - (o.r ?? 11));
+  if (o.r != null || o.type === 'cone') return Math.max(0, Math.hypot(px - o.x, py - o.y) - (o.r ?? 11));
   const [lx, ly] = toLocal(o, px, py);
   return Math.hypot(Math.max(0, Math.abs(lx) - o.w / 2), Math.max(0, Math.abs(ly) - o.h / 2));
 }

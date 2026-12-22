@@ -37,7 +37,11 @@ export function collides(level, pose) {
   const b = carBox(pose);
   for (const [x, y] of corners(b)) if (x < 0 || y < 0 || x > level.w || y > level.h) return true;
   for (const o of level.obstacles) {
-    if (o.type === 'cone') { if (circleObbOverlap(o.x, o.y, o.r ?? 11, b)) return true; }
+    // hızlı eleme: nesnenin çevre çemberi arabanınkine (yarı köşegen ~49) değmiyorsa atla
+    const reach = (o._reach ??= (o.r ?? Math.hypot(o.w, o.h) / 2) + 49);
+    if (Math.abs(o.x - pose.x) > reach || Math.abs(o.y - pose.y) > reach) continue;
+    // yuvarlak engeller (huni, direk, lamba, yangın musluğu...) r taşır; diğerleri döndürülmüş kutu
+    if (o.r != null || o.type === 'cone') { if (circleObbOverlap(o.x, o.y, o.r ?? 11, b)) return true; }
     else if (obbOverlap(b, o)) return true;
   }
   return false;

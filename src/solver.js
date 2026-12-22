@@ -17,7 +17,8 @@ function key(p) {
   return `${Math.round(p.x / XY)},${Math.round(p.y / XY)},${Math.round(a / ANG) % 72}`;
 }
 
-export function solve(level, { maxNodes = 400000 } = {}) {
+// weight > 1: ağırlıklı A* (daha hızlı, yol biraz daha uzun olabilir)
+export function solve(level, { maxNodes = 400000, weight = 1 } = {}) {
   const s = level.spot, start = { x: level.start.x, y: level.start.y, a: level.start.a };
   const h = p => Math.hypot(p.x - s.x, p.y - s.y);
   const open = new Heap(), seen = new Map();
@@ -42,7 +43,7 @@ export function solve(level, { maxNodes = 400000 } = {}) {
       const k = key(p), prev = seen.get(k);
       if (prev !== undefined && prev <= g) continue;
       seen.set(k, g);
-      open.push({ p, g, f: g + h(p), dir, parent: n });
+      open.push({ p, g, f: g + weight * h(p), dir, parent: n });
     }
   }
   return null;
