@@ -3,6 +3,7 @@ import './style.css';
 const pixelFont = new FontFace('Jersey 15', 'url(fonts/Jersey15-Regular.ttf)');
 pixelFont.load().then(f => document.fonts.add(f)).catch(() => {});
 import { LEVELS } from './levels.js';
+import { generate } from './gen.js';
 import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
 import { corners } from './geom.js';
 import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt } from './render.js';
@@ -72,7 +73,13 @@ addEventListener('resize', layout);
 function showMenu() {
   screen = 'menu'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true;
   const prog = loadProgress();
-  $('#levels').innerHTML = LEVELS.map(l => {
+  const PAGE = 20, pages = Math.ceil(LEVELS.length / PAGE);
+  if (menuPage == null) { let hi = 1; for (const l of LEVELS) if (isUnlocked(prog, l.id)) hi = l.id; menuPage = Math.floor((hi - 1) / PAGE); }
+  menuPage = Math.max(0, Math.min(pages - 1, menuPage));
+  const shown = LEVELS.slice(menuPage * PAGE, menuPage * PAGE + PAGE);
+  $('#pg-label').textContent = `${shown[0].id}–${shown[shown.length - 1].id}`;
+  $('#pg-prev').disabled = menuPage === 0; $('#pg-next').disabled = menuPage === pages - 1;
+  $('#levels').innerHTML = shown.map(l => {
     const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id);
     return `<button class="lvl ${open ? '' : 'locked'}" data-id="${l.id}" ${open ? '' : 'disabled'}>
       <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
@@ -81,6 +88,9 @@ function showMenu() {
   $('#total').innerHTML = `${ic('star', '#ffd34d', 3)} ${total} / ${LEVELS.length * 3}`;
   setScreen('menu');
 }
+let menuPage = null;
+$('#pg-prev').onclick = () => { menuPage--; showMenu(); };
+$('#pg-next').onclick = () => { menuPage++; showMenu(); };
 $('#levels').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.id); });
 
 function setScreen(name) {
@@ -93,7 +103,7 @@ function setScreen(name) {
 
 // ---------- oyun
 function start(id) {
-  level = LEVELS.find(l => l.id === id);
+  level = LEVELS.find(l => l.id === id); menuPage = Math.floor((id - 1) / 20);
   state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null };
   confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
@@ -186,7 +196,7 @@ function frame(ts) {
     if (view.shake > 0.3) { view.ox += Math.round((Math.random() - 0.5) * view.shake * 2); view.oy += Math.round((Math.random() - 0.5) * view.shake * 2); view.shake *= Math.exp(-dt * 14); } else view.shake = 0;
     drawScene(ctx, level, state, view, clock); drawTargetArrow();
   }
-  else drawMenuBg(ctx, LEVELS[LEVELS.length - 1], innerWidth, innerHeight, clock, view.dpr);
+  else drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr);
   // ekran flaşı ve pixel konfeti (ekran uzayında)
   if (view.flash > 0) { ctx.globalAlpha = Math.min(1, view.flash) * 0.6; ctx.fillStyle = view.flashColor; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalAlpha = 1; view.flash -= dt * 2.2; }
   for (const p of confetti) { p.vy += 900 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, (Math.floor(p.life * 12) & 1) ? p.s : Math.max(2, p.s >> 1)); }
@@ -223,6 +233,7 @@ addEventListener('keydown', e => {
 input.bindTouch($('#controls'));
 // pixel ikonlar
 $('#btn-menu').innerHTML = ic('menu', '#fff', 4); $('#btn-restart').innerHTML = ic('restart', '#fff', 3);
+$('#pg-prev').innerHTML = ic('left', '#fff', 3); $('#pg-next').innerHTML = ic('right', '#fff', 3);
 const soundIcon = () => { $('#btn-sound').innerHTML = ic(isMuted() ? 'mute' : 'sound', isMuted() ? '#8a929c' : '#fff', 3); };
 $('#btn-sound').onclick = () => { setMuted(!isMuted()); soundIcon(); };
 soundIcon();
@@ -235,4 +246,4 @@ onArtReady(() => {}); // görseller yüklenince sahne kendini yeniler (önbellek
 layout(); showMenu(); requestAnimationFrame(frame);
 
 // test ve hata ayıklama için (oyunu etkilemez)
-window.__park = { get state() { return state; }, get screen() { return screen; }, start, LEVELS, artPng: id => levelArt(LEVELS.find(l => l.id === id)).bg.toDataURL() };
+window.__park = { get state() { return state; }, get screen() { return screen; }, start, LEVELS, artPng: id => levelArt(LEVELS.find(l => l.id === id)).bg.toDataURL(), genPng: n => levelArt({ ...generate(n), id: 'g' + n }).bg.toDataURL() };

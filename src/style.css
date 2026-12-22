@@ -23,6 +23,10 @@ svg.ic { display: inline-block; vertical-align: middle; image-rendering: pixelat
 .lvl:active { transform: translateY(4px); box-shadow: inset 0 -2px 0 var(--paper-lo), 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink); }
 .lvl .n { font-size: 36px; height: 30px; display: flex; align-items: center; }
 .lvl .st { display: flex; gap: 1px; height: 16px; }
+.pager { display: flex; align-items: center; gap: 18px; font-size: 30px; text-shadow: 2px 2px 0 var(--ink); }
+.pager span { min-width: 104px; text-align: center; }
+.pg { width: 52px; height: 44px; display: grid; place-items: center; background: #2c323a; box-shadow: inset 0 -4px 0 #1d2127, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink); }
+.pg:disabled { opacity: 0.3; cursor: default; }
 .lvl.locked { background: #8f887a; --paper-lo: #6d675b; }
 .keys, .ver { color: #9aa3ad; font-size: 18px; text-align: center; line-height: 1.2; text-shadow: 2px 2px 0 var(--ink); }
 .ver a { color: inherit; }

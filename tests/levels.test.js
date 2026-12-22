@@ -17,8 +17,24 @@ describe.each(LEVELS)('bölüm $id: $name', lv => {
     const p = { x: lv.spot.x, y: lv.spot.y, a };
     expect(collides(lv, p)).toBe(false); expect(inSpot(lv, p)).toBe(true);
   });
-  it('çözücü park edebiliyor', () => {
+  it.runIf(lv.id <= 10 || lv.id % 15 === 0)('çözücü park edebiliyor', () => {
     const r = solve(lv, { weight: 2, maxNodes: 800000 });
     expect(r, 'çözüm yok').not.toBeNull();
   }, 60000);
+});
+
+import { generate, difficulty, archOf, FIRST } from '../src/gen.js';
+import TABLE from '../src/gen-table.js';
+describe('bölüm üretici', () => {
+  it('11-200 arası her bölüm tabloda', () => { for (let n = FIRST; n <= 200; n++) expect(TABLE[n], 'bölüm ' + n).toBeTruthy(); });
+  it('aynı numara her zaman aynı harita', () => expect(JSON.stringify(generate(77))).toBe(JSON.stringify(generate(77))));
+  it('zorluk yavaş ve kesintisiz artar', () => {
+    for (let n = FIRST + 10; n <= 200; n += 10) expect(difficulty(n + 1)).toBeGreaterThan(difficulty(n - 9) - 0.001);
+    for (let n = FIRST; n < 200; n++) expect(Math.abs(difficulty(n + 1) - difficulty(n))).toBeLessThan(0.06);
+  });
+  it('her mekân türü ilk geldiğinde kolay', () => {
+    const seen = new Set();
+    for (let n = FIRST; n <= 200; n++) { const a = archOf(n); if (!seen.has(a)) { seen.add(a); expect(generate(n).dl, a).toBeLessThan(0.05); } }
+    expect(seen.size).toBe(7);
+  });
 });

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "deploy": "sh tools/deploy.sh"
+    "deploy": "sh tools/deploy.sh",
+    "uret": "node tools/uret.mjs 200 8"
   },
   "devDependencies": {
     "vite": "^8.4.2",

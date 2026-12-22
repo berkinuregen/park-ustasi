@@ -19,3 +19,11 @@ Dünya 720×1280 birim. Bölümler `src/levels.js` içinde veri olarak; hedef ye
 
 ## Sonraki fikirler
 İpucu (çözücü yolu), ses, farklı araçlar (kamyonet, römork), park sensörü bip sesi, günlük bölüm, mobil (Capacitor) sürüm.
+
+## Otomatik bölüm üretimi (v0.8)
+- 1–10 el yapımı öğretici bölümler; 11+ `src/gen.js` kurallarıyla üretilir.
+- Zorluk `d(n) = 1 - e^(-(n-11)/110)`: her bölümde ~%1 artar (100. ≈ 0,55, 200. ≈ 0,82), her 10. bölümde küçük bir zirve.
+- 7 mekân türü sırayla açılır: dikey koridor, sıralı otopark, arka sokak, açılı park, paralel park, ev garajı, katlı otopark. Her tür ilk geldiğinde en kolay haliyle gelir.
+- Zorlukla daralan ayarlar: park yeri genişliği/boyu, koridor genişliği, paralel boşluk uzunluğu, sokak genişliği ve çöp sayısı, garaj genişliği, huniler, kaç sıra, yön zorunluluğu (ileri/geri), boş komşu olasılığı.
+- Harita rastgele yatay/dikey aynalanır.
+- `npm run uret` (tools/uret.mjs) her bölümü çözücüden geçirir, çözülemeyende tohumu (salt) değiştirip zorluğu biraz gevşetir, par'ı çözümden hesaplar ve `src/gen-table.js`'e yazar. Kural değişirse tabloyu yeniden üret.
