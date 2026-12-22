@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#2b3036">
+  <title>Park Ustası · Çokobik Games</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%232f6fd6'/><text x='32' y='47' font-size='42' font-family='Arial' font-weight='900' fill='white' text-anchor='middle'>P</text></svg>">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <section id="menu" class="panel" hidden>
+    <div class="logo"><span class="p">P</span><div><h1>Park Ustası</h1><p>Çokobik Games</p></div></div>
+    <p class="total" id="total"></p>
+    <div id="levels" class="grid"></div>
+    <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
+    <p class="ver">Prototip v0.1 · 10 bölüm</p>
+  </section>
+
+  <header id="hud" hidden>
+    <button id="btn-menu" class="ic" aria-label="Menü">☰</button>
+    <div class="mid"><div id="lvlname"></div><div class="row"><span id="hits"></span><span id="time"></span></div></div>
+    <button id="btn-restart" class="ic" aria-label="Yeniden başlat">↻</button>
+    <div id="hint"></div>
+  </header>
+
+  <section id="result" class="panel card" hidden>
+    <h2 id="res-title"></h2>
+    <div id="res-stars" class="stars"></div>
+    <p id="res-info"></p>
+    <div class="btns">
+      <button id="res-retry">Tekrar</button>
+      <button id="res-next" class="primary">Sonraki ›</button>
+      <button id="res-done" class="primary">Tüm bölümler bitti!</button>
+      <button id="res-menu">Bölümler</button>
+    </div>
+  </section>
+
+  <nav id="controls" hidden>
+    <div class="side"><button class="pad" data-k="left" aria-label="Sola">◀</button><button class="pad" data-k="right" aria-label="Sağa">▶</button></div>
+    <div class="side"><button class="pad rev" data-k="down" aria-label="Geri">R</button><button class="pad gas" data-k="up" aria-label="Gaz">▲</button></div>
+  </nav>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

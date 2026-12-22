@@ -1,0 +1,16 @@
+// İlerleme: bölüm başına en iyi yıldız, tarayıcıda saklanır.
+const KEY = 'park-ustasi.v1';
+
+export function loadProgress() {
+  try { return { stars: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { stars: {} }; }
+}
+
+export function saveStars(id, stars) {
+  const p = loadProgress();
+  p.stars[id] = Math.max(p.stars[id] ?? 0, stars);
+  localStorage.setItem(KEY, JSON.stringify(p));
+  return p;
+}
+
+// Bir bölüm, öncekinden en az 1 yıldız alınınca açılır
+export function isUnlocked(p, id) { return id === 1 || (p.stars[id - 1] ?? 0) > 0; }

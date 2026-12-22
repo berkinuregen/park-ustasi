@@ -1,0 +1,186 @@
+import './style.css';
+import { LEVELS } from './levels.js';
+import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox } from './car.js';
+import { corners } from './geom.js';
+import { drawScene } from './render.js';
+import { Input } from './input.js';
+import { loadProgress, saveStars, isUnlocked } from './progress.js';
+
+const $ = s => document.querySelector(s);
+const canvas = $('#game'), ctx = canvas.getContext('2d');
+const input = new Input();
+const isTouch = matchMedia('(pointer: coarse)').matches;
+document.body.classList.toggle('touch', isTouch);
+
+let level = null, state = null, view = { scale: 1, ox: 0, oy: 0 }, screen = 'menu', last = 0, clock = 0;
+
+// ---------- düzen
+function layout() {
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const top = 64, bottom = isTouch ? 150 : 12;
+  const lw = level?.w ?? 720, lh = level?.h ?? 1280;
+  // görünen alan: üst bar ile kontroller arası
+  view.area = { x: 0, y: top, w: W, h: H - top - bottom };
+  view.fit = Math.min(view.area.w / lw, view.area.h / lh);          // tüm bölüm
+  view.near = Math.max(view.fit, Math.min(view.area.w / 540, view.area.h / 860)); // arabayı takip eden yakın görünüm
+}
+
+// Kamera: bölüm başında tüm harita, sonra arabayı yumuşakça takip eder
+function updateCamera(dt) {
+  const intro = Math.max(0, Math.min(1, (state.time - 1.1) / 0.7)), e = intro * intro * (3 - 2 * intro);
+  const scale = view.fit + (view.near - view.fit) * e;
+  const A = view.area, vw = A.w / scale, vh = A.h / scale;
+  const clampC = (c, size, world) => (size >= world ? world / 2 : Math.max(size / 2, Math.min(world - size / 2, c)));
+  const look = 60; // biraz ileriye bak
+  const tx = state.car.x + Math.sin(state.car.a) * look * Math.sign(state.car.v || 1);
+  const ty = state.car.y - Math.cos(state.car.a) * look * Math.sign(state.car.v || 1);
+  const cx = clampC(tx, vw, level.w), cy = clampC(ty, vh, level.h);
+  if (!view.cam || state.time < 0.05) view.cam = { x: level.w / 2, y: level.h / 2 };
+  const k = 1 - Math.exp(-dt * 5), full = { x: level.w / 2, y: level.h / 2 };
+  const goal = { x: full.x + (cx - full.x) * e, y: full.y + (cy - full.y) * e };
+  view.cam.x += (goal.x - view.cam.x) * (e < 1 ? 1 : k); view.cam.y += (goal.y - view.cam.y) * (e < 1 ? 1 : k);
+  view.scale = scale;
+  view.ox = A.x + A.w / 2 - view.cam.x * scale; view.oy = A.y + A.h / 2 - view.cam.y * scale;
+}
+
+// Hedef ekran dışındaysa kenarda ok göster
+function drawTargetArrow() {
+  const A = view.area, sx = view.ox + level.spot.x * view.scale, sy = view.oy + level.spot.y * view.scale, m = 34;
+  if (sx > A.x + m && sx < A.x + A.w - m && sy > A.y + m && sy < A.y + A.h - m) return;
+  const cx = A.x + A.w / 2, cy = A.y + A.h / 2, ang = Math.atan2(sy - cy, sx - cx);
+  const t = Math.min((A.w / 2 - m) / Math.abs(Math.cos(ang) || 1e-6), (A.h / 2 - m) / Math.abs(Math.sin(ang) || 1e-6));
+  const x = cx + Math.cos(ang) * t, y = cy + Math.sin(ang) * t;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  ctx.fillStyle = '#5cf08f'; ctx.strokeStyle = '#0d3b20'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -14); ctx.lineTo(-4, 0); ctx.lineTo(-10, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+addEventListener('resize', layout);
+
+// ---------- menü
+function showMenu() {
+  screen = 'menu';
+  const prog = loadProgress();
+  $('#levels').innerHTML = LEVELS.map(l => {
+    const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id);
+    return `<button class="lvl ${open ? '' : 'locked'}" data-id="${l.id}" ${open ? '' : 'disabled'}>
+      <span class="n">${open ? l.id : '🔒'}</span><span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span></button>`;
+  }).join('');
+  const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
+  $('#total').textContent = `★ ${total} / ${LEVELS.length * 3}`;
+  setScreen('menu');
+}
+$('#levels').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.id); });
+
+function setScreen(name) {
+  for (const id of ['menu', 'hud', 'result']) $('#' + id).hidden = true;
+  $('#controls').hidden = name !== 'game';
+  if (name === 'menu') $('#menu').hidden = false;
+  if (name === 'game') $('#hud').hidden = false;
+  if (name === 'result') { $('#hud').hidden = false; $('#result').hidden = false; }
+}
+
+// ---------- oyun
+function start(id) {
+  level = LEVELS.find(l => l.id === id);
+  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, parkProgress: 0, cooldown: 0, flash: 0, skids: [], sparks: [], braking: false, done: false, hint: null };
+  input.reset();
+  $('#lvlname').textContent = `${level.id}. ${level.name}`;
+  $('#hint').textContent = level.hint;
+  $('#hint').classList.remove('fade'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
+  screen = 'game'; layout(); setScreen('game'); updateHud();
+}
+
+function updateHud() {
+  $('#hits').innerHTML = Array.from({ length: MAX_HITS }, (_, i) => `<b class="${i < MAX_HITS - state.hits ? '' : 'gone'}">♥</b>`).join('');
+  $('#time').textContent = state.time.toFixed(1) + ' sn';
+}
+
+function bump() {
+  state.hits++; state.cooldown = 0.6; state.flash = 0.25;
+  navigator.vibrate?.(60);
+  const b = carBox(state.car);
+  for (const [x, y] of corners(b)) for (let i = 0; i < 4; i++) state.sparks.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 1 });
+  if (state.hits >= MAX_HITS) finish(false);
+}
+
+function finish(ok) {
+  state.done = true;
+  const stars = ok ? starsFor(state.hits, state.time, level.par) : 0;
+  if (ok) saveStars(level.id, stars);
+  $('#res-title').textContent = ok ? 'Park edildi!' : 'Araba hasar gördü';
+  $('#res-stars').innerHTML = ok ? '★'.repeat(stars) + `<i>${'★'.repeat(3 - stars)}</i>` : '';
+  $('#res-info').textContent = ok
+    ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'} · 3 yıldız için: çarpmadan ${level.par} sn`
+    : `${MAX_HITS} kez çarptın. Tekrar dene!`;
+  const hasNext = ok && LEVELS.some(l => l.id === level.id + 1);
+  $('#res-next').hidden = !hasNext;
+  $('#res-done').hidden = !(ok && !hasNext);
+  if (ok) navigator.vibrate?.([30, 40, 30]);
+  setTimeout(() => setScreen('result'), ok ? 450 : 250);
+}
+
+function update(dt) {
+  const s = state; if (!s || s.done) return;
+  s.time += dt; s.cooldown -= dt; s.flash -= dt;
+  const inp = input.read();
+  s.braking = inp.brake || (inp.throttle < 0 && s.car.v > 5) || (inp.throttle > 0 && s.car.v < -5);
+  const SUB = 4, h = dt / SUB;
+  for (let i = 0; i < SUB; i++) {
+    const next = stepCar(s.car, inp, h);
+    if (collides(level, next)) {
+      s.car = { ...s.car, v: -s.car.v * 0.3 };
+      if (s.cooldown <= 0 && Math.abs(next.v) > 8) { bump(); if (s.done) return; }
+      else if (s.cooldown <= 0) s.car.v = 0;
+    } else s.car = next;
+  }
+  // lastik izi
+  if (Math.abs(s.car.steer) > 0.4 && Math.abs(s.car.v) > 140) {
+    const b = carBox(s.car), c = corners(b); s.skids.push({ x: c[2][0], y: c[2][1] }, { x: c[3][0], y: c[3][1] });
+    if (s.skids.length > 800) s.skids.splice(0, 2);
+  }
+  for (const p of s.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2; }
+  s.sparks = s.sparks.filter(p => p.life > 0);
+  // park: yeşil alanda durunca dolan çubuk
+  if (isParked(level, s.car)) { s.parkProgress = Math.min(1, s.parkProgress + dt / 0.6); if (s.parkProgress >= 1) finish(true); }
+  else s.parkProgress = inSpot(level, s.car) ? s.parkProgress * 0.9 : 0;
+  updateHud();
+}
+
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; clock += dt;
+  if (screen === 'game') update(dt);
+  ctx.fillStyle = '#1d2a22'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  if (level && screen === 'game') { updateCamera(dt); drawScene(ctx, level, state, view, clock); drawTargetArrow(); }
+  else drawMenuBg();
+  requestAnimationFrame(frame);
+}
+
+function drawMenuBg() {
+  const W = innerWidth, H = innerHeight;
+  ctx.fillStyle = '#2b3036'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 6;
+  for (let x = ((clock * 30) % 120) - 120; x < W + 120; x += 120) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 200, H); ctx.stroke(); }
+}
+
+// ---------- düğmeler
+$('#btn-menu').onclick = showMenu;
+$('#btn-restart').onclick = () => start(level.id);
+$('#res-retry').onclick = () => start(level.id);
+$('#res-next').onclick = () => start(level.id + 1);
+$('#res-menu').onclick = showMenu;
+$('#res-done').onclick = showMenu;
+addEventListener('keydown', e => {
+  if (screen !== 'game') return;
+  if (e.code === 'KeyR') start(level.id);
+  if (e.code === 'Escape') showMenu();
+  if (e.code === 'Enter' && state?.done && !$('#res-next').hidden) start(level.id + 1);
+});
+input.bindTouch($('#controls'));
+
+layout(); showMenu(); requestAnimationFrame(frame);
+
+// test ve hata ayıklama için (oyunu etkilemez)
+window.__park = { get state() { return state; }, get screen() { return screen; }, start, LEVELS };
