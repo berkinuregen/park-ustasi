@@ -16,7 +16,10 @@ import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
 import { Input } from './input.js';
 import { fitView, updateCamera } from './camera.js';
 import { snap, ReplaySim, recordVideo, saveVideo, videoType } from './replay.js';
-import { loadProgress, saveStars, isUnlocked } from './progress.js';
+import { loadProgress, saveStars, isUnlocked as isUnlockedReal } from './progress.js';
+import { isCheat, toggleCheat } from './cheat.js';
+import { saveGhost, loadGhost, ghostPose } from './ghost.js';
+const isUnlocked = (p, id) => isCheat() || isUnlockedReal(p, id);
 
 const $ = s => document.querySelector(s);
 const canvas = $('#game'), ctx = canvas.getContext('2d');
@@ -51,19 +54,20 @@ function showMenu() {
   screen = 'menu'; engineUpdate(false, 0); confetti = []; $('#slam').hidden = true;
   const prog = loadProgress();
   const PAGE = 20, pages = Math.ceil(LEVELS.length / PAGE);
-  if (menuPage == null) { let hi = 1; for (const l of LEVELS) if (isUnlocked(prog, l.id)) hi = l.id; menuPage = Math.floor((hi - 1) / PAGE); }
+  if (menuPage == null) { let hi = 1; for (const l of LEVELS) if (isUnlockedReal(prog, l.id)) hi = l.id; menuPage = Math.floor((hi - 1) / PAGE); }
   menuPage = Math.max(0, Math.min(pages - 1, menuPage));
   const shown = LEVELS.slice(menuPage * PAGE, menuPage * PAGE + PAGE);
   $('#pg-label').textContent = `${shown[0].id}–${shown[shown.length - 1].id}`;
   $('#pg-prev').disabled = menuPage === 0; $('#pg-next').disabled = menuPage === pages - 1;
   $('#levels').innerHTML = shown.map(l => {
-    const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id);
-    return `<button class="lvl ${open ? '' : 'locked'}" data-id="${l.id}" ${open ? '' : 'disabled'}>
+    const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id), cheatOnly = open && !isUnlockedReal(prog, l.id);
+    return `<button class="lvl ${open ? '' : 'locked'} ${cheatOnly ? 'cheat-open' : ''}" data-id="${l.id}" ${open ? '' : 'disabled'}>
       <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
   }).join('');
   const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
   $('#total').innerHTML = `${ic('star', '#ffd34d', 3)} ${total} / ${LEVELS.length * 3}`;
   $('#coins').innerHTML = coinsHtml(loadWallet().coins);
+  $('#cheatbar').hidden = !isCheat();
   const nc = claimable(); $('#miss-badge').hidden = !nc; $('#miss-badge').textContent = nc;
   const lg = claimLogin();
   if (lg) { $('#coins').innerHTML = coinsHtml(lg.total); setTimeout(() => { toast(`${ic('coin', '#ffd34d', 3)} Günlük ödül <b>+${lg.coins}</b> · ${lg.streak}. gün serisi`, 3600); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 80); }, 500); }
@@ -178,7 +182,9 @@ function start(id) {
   confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
-  $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde</span>`;
+  $('#btn-skip').hidden = !isCheat();
+  state.ghost = loadGhost(id); state.ghostPose = null;
+  $('#hint').innerHTML = `${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde${state.ghost ? ` · rekorun ${state.ghost.time.toFixed(1)} sn (hayalet)` : ''}</span>`;
   $('#hint').classList.remove('fade'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
   screen = 'game'; layout(); setScreen('game'); updateHud();
 }
@@ -223,7 +229,8 @@ function finish(ok) {
   $('#res-info').textContent = ok
     ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'} · 3 yıldız için: çarpmadan ${level.par} sn`
     : `${MAX_HITS} kez çarptın. Tekrar dene!`;
-  const hasNext = ok && LEVELS.some(l => l.id === level.id + 1);
+  if (ok && saveGhost(level.id, state.rec, state.time)) $('#res-info').textContent += state.ghost ? ' · YENİ REKOR!' : '';
+  const hasNext = (ok || isCheat()) && LEVELS.some(l => l.id === level.id + 1);
   $('#res-next').hidden = !hasNext;
   $('#res-done').hidden = !(ok && !hasNext);
   engineUpdate(false, 0); state.sensor = null;
@@ -283,6 +290,7 @@ function frame(ts) {
   if (level && screen === 'game') {
     updateCamera(view, state, level);
     if (view.shake > 0.3) { view.ox += Math.round((Math.random() - 0.5) * view.shake * 2); view.oy += Math.round((Math.random() - 0.5) * view.shake * 2); view.shake *= Math.exp(-dt * 14); } else view.shake = 0;
+    state.ghostPose = state.ghost && !state.done ? ghostPose(state.ghost, state.time) : null;
     drawScene(ctx, level, state, view, clock); drawTargetArrow();
   }
   else if (screen === 'missions') drawMenuBg(ctx, LEVELS[9], innerWidth, innerHeight, clock, view.dpr);
@@ -318,6 +326,16 @@ const starsHtml = (n, px) => Array.from({ length: 3 }, (_, i) => `<span class="p
 // ---------- düğmeler
 $('#btn-menu').onclick = showMenu;
 $('#btn-restart').onclick = () => start(level.id);
+// ---------- hile modu (test)
+$('#btn-skip').onclick = () => { if (LEVELS.some(l => l.id === level.id + 1)) start(level.id + 1); else showMenu(); };
+$('#ch-coins').onclick = () => { addCoins(1000); for (let i = 0; i < 5; i++) setTimeout(() => sfx.coin(i), i * 70); showMenu(); };
+$('#ch-off').onclick = () => { toggleCheat(); showMenu(); toast('Hile modu kapandı'); };
+let verTaps = 0, verT = 0;
+document.querySelector('.ver').addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  clearTimeout(verT); verT = setTimeout(() => (verTaps = 0), 1500);
+  if (++verTaps >= 5) { verTaps = 0; const on = toggleCheat(); showMenu(); toast(on ? 'Hile modu açık: bütün bölümler açık, oyunda "Atla" düğmesi' : 'Hile modu kapandı'); }
+});
 $('#res-retry').onclick = () => start(level.id);
 
 // ---------- tekrar ve video

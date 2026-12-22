@@ -112,6 +112,7 @@ function spriteCanvas(name, variant = 'base') {
     og.putImageData(im, 0, 0); spriteCache.set(key, o); return o;
   }
   if (variant === 'shadow') { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000'; g.fillRect(0, 0, sw, sh); }
+  if (variant === 'ghost') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(160,220,255,0.55)'; g.fillRect(0, 0, sw, sh); }
   if (variant === 'hurt') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,70,50,0.55)'; g.fillRect(0, 0, sw, sh); }
   if (variant === 'brake' || variant === 'reverse') {
     // arka kenarın iki köşesine lamba pikselleri
@@ -583,6 +584,10 @@ export function drawScene(ctx, level, state, view, t) {
   // oyuncu
   const c = state.car, b = carBox(c);
   const pdef = carById(look.model);
+  if (atlasReady && state.ghostPose) { // hayalet: en iyi sürüş, yarı saydam ve mavimsi
+    const gb = carBox(state.ghostPose), spr = spriteCanvas('player', 'ghost');
+    g.save(); g.globalAlpha = 0.42; g.translate(Math.round(gb.x / PX), Math.round(gb.y / PX)); g.rotate(gb.a); g.drawImage(spr, -Math.floor(spr.width / 2), -Math.floor(spr.height / 2)); g.restore();
+  }
   if (atlasReady && pdef.melo) { // neon alt ışık, hafifçe nabız atar
     const gl = spriteCanvas('player', 'glow'), x = Math.round(b.x / PX), y = Math.round(b.y / PX);
     g.save(); g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5); g.translate(x, y); g.rotate(b.a); g.drawImage(gl, -Math.floor(gl.width / 2), -Math.floor(gl.height / 2)); g.restore();
