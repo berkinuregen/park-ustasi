@@ -40,7 +40,9 @@ function layout() {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
   canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  fitView(view, W, H, 64, isTouch && screen !== 'replay' ? 150 : 12, level, dpr);
+  // yatay telefon: tuşlar altta şerit değil, haritanın iki yanında durur
+  const flat = isTouch && W > H && H < 500, play = screen !== 'replay';
+  fitView(view, W, H, flat && play ? 50 : 64, flat && play ? 6 : isTouch && play ? 150 : 12, level, dpr, flat && play ? 196 : 0);
 }
 
 function drawTargetArrow() {
@@ -69,9 +71,10 @@ function showMenu() {
   $('#levels').innerHTML = shown.map(l => {
     const st = prog.stars[l.id] ?? 0, open = isUnlocked(prog, l.id), cheatOnly = open && !isUnlockedReal(prog, l.id);
     const WX = { night: 'moon', rain: 'drop', snow: 'flake' }, cur = l.id === nextLevel(prog).id;
-    return `<button class="lvl ${open ? '' : 'locked'} ${cheatOnly ? 'cheat-open' : ''} ${cur ? 'cur' : ''}" data-id="${l.id}" ${open ? '' : 'disabled'}>${l.hearts === 1 ? `<span class="boss">${ic('heart', '#e5484d', 2)}</span>` : ''}${l.weather ? `<span class="wx">${ic(WX[l.weather], '#5b5346', 2)}</span>` : ''}
-      <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span>${MODES[l.mode]?.icon ? `<span class="md">${ic(MODES[l.mode].icon, '#3c5a86', 2, null)}</span>` : ''}</button>`;
+    return `<button class="lvl ${open ? '' : 'locked'} ${cheatOnly ? 'cheat-open' : ''} ${cur ? 'cur' : ''}" data-id="${l.id}" ${open ? '' : 'disabled'}><span class="ics">${l.weather ? ic(WX[l.weather], '#5b5346', 2, null) : ''}${l.hearts === 1 ? ic('heart', '#e5484d', 2, null) : ''}${MODES[l.mode]?.icon ? ic(MODES[l.mode].icon, '#2f6fd6', 2, null) : ''}</span>
+      <span class="n">${open ? l.id : ic('lock', '#5b5346', 3, null)}</span><span class="st">${stars(st, 2)}</span></button>`;
   }).join('');
+  $('#legend').innerHTML = [...new Set(shown.map(l => l.mode))].filter(m => MODES[m]?.icon).map(m => `<span>${ic(MODES[m].icon, '#9fd0ff', 2)} ${MODES[m].name}</span>`).join('');
   $('#total2').innerHTML = totalHtml(prog);
   setScreen('menu'); startMusic('menu');
 }
@@ -251,6 +254,7 @@ function tickGacha(dt) {
 $('#g-done').onclick = showHome;
 
 function setScreen(name) {
+  document.body.dataset.screen = name;
   for (const id of ['home', 'menu', 'hud', 'result', 'garage', 'replay', 'gacha', 'missions', 'achievements', 'cup']) $('#' + id).hidden = true;
   if (name === 'home') $('#home').hidden = false;
   if (['missions', 'achievements', 'cup'].includes(name)) $('#' + name).hidden = false;
@@ -390,18 +394,18 @@ function finish(ok, why = 'hit') {
     const dd = loadDailyLevel();
     if (level.daily && !dd.done) { rw.parts.push(['Günün bölümü', rw.total * 2]); rw.total *= 3; dd.done = true; localStorage.setItem(DKEY, JSON.stringify(dd)); }
     const w = addCoins(rw.total);
-    $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +<span id="rc-n">0</span> <span class="gnote">(${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}) · toplam ${w.coins}</span>`;
+    $('#res-coins').innerHTML = `${ic('coin', '#ffd34d', 3)} +<span id="rc-n">0</span> <span class="sum">toplam ${w.coins}</span><span class="gnote">${rw.parts.filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join(' · ')}</span>`;
     const steps = 10; for (let i = 1; i <= steps; i++) setTimeout(() => { const el = document.getElementById('rc-n'); if (el) el.textContent = Math.round((rw.total * i) / steps); if (i % 2) sfx.coin(i >> 1); }, 1800 + i * 60);
   }
   $('#res-title').textContent = ok ? (exit ? 'Çıkış yapıldı!' : level.mode === 'valet' ? 'Hepsi park edildi!' : level.mode === 'delivery' ? 'Teslimat tamam!' : 'Park edildi!') : why === 'time' ? 'Süre bitti' : 'Araba hasar gördü';
   $('#res-stars').innerHTML = ok ? starsHtml(stars, 7) : '';
   $('#res-info').textContent = ok
-    ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'} · 3 yıldız için: çarpmadan ${level.par} sn`
+    ? `${state.time.toFixed(1)} sn · ${state.hits === 0 ? 'hiç çarpmadın' : state.hits + ' çarpma'}${stars < 3 ? ` · 3 yıldız için: çarpmadan ${level.par} sn` : ''}`
     : `${why === 'time' ? 'Bir dahaki sefere daha hızlı!' : `${maxHits()} kez çarptın. Tekrar dene!`}${fails.get(level.id) === 3 ? ' Yardım: artık +1 canın var.' : ''}`;
   if (cupRes) $('#res-info').insertAdjacentHTML('beforeend', `<br>Kupa puanı: ${cupRes.score}${cupRes.improved ? ' · en iyi!' : ` (en iyi ${cupRes.best})`}`);
   if (ok && saveGhost(level.id, state.rec, state.time, level.rev) && state.ghost) $('#res-info').insertAdjacentHTML('beforeend', '<span class="newrec">YENİ REKOR!</span>');
   const hasNext = !level.over && (ok || isCheat()) && LEVELS.some(l => l.id === level.id + 1);
-  $('#res-next').hidden = !hasNext;
+  $('#res-next').hidden = !hasNext; $('#result').classList.toggle('failed', !ok);
   $('#res-done').hidden = !(ok && !hasNext); $('#res-done').textContent = level.cup ? 'Kupaya dön' : level.daily ? 'Ana menü' : 'Tüm bölümler bitti!'; $('#res-menu').hidden = !!level.over && ok;
   engineUpdate(false, 0); state.sensor = null;
   if (ok) {

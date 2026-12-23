@@ -184,8 +184,6 @@ canvas.gstage { position: static; width: 300px; height: 300px; image-rendering: 
 .lvl.cur { animation: curPulse 0.9s steps(2) infinite; }
 @keyframes curPulse { 50% { box-shadow: inset 0 -6px 0 var(--paper-lo), 0 -4px 0 0 var(--gold), 0 4px 0 0 var(--gold), -4px 0 0 0 var(--gold), 4px 0 0 0 var(--gold), 0 8px 0 0 #0006; } }
 .lvl { position: relative; }
-.lvl .boss { position: absolute; top: 3px; right: 4px; }
-.lvl .wx { position: absolute; top: 3px; left: 4px; opacity: 0.75; }
 #res-next:not([hidden]) { animation: nudge 1.2s steps(2) infinite 2.4s; }
 @keyframes nudge { 50% { transform: translateX(4px); } }
 .newrec { display: block; width: fit-content; margin: 10px auto 2px; font-size: 24px; line-height: 1.3; padding: 4px 10px 2px; color: var(--ink); background: var(--gold); animation: bob 0.6s steps(2) infinite; text-shadow: none; }
@@ -266,7 +264,6 @@ canvas.gstage { position: static; width: 300px; height: 300px; image-rendering: 
 .district { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 20px; color: #c9d1d9; text-shadow: 2px 2px 0 var(--ink); }
 .district b { font-weight: 400; font-size: 38px; text-shadow: 3px 3px 0 var(--ink); }
 #levels .lvl:not(.locked) { border-top: 5px solid var(--th, #fff); }
-.lvl .md { position: absolute; bottom: 24px; right: 4px; line-height: 0; }
 .intro .tags { flex-wrap: wrap; justify-content: center; }
 .intro .tag.mode { background: #24507f; }
 #time.hurry { color: #ff5a5f; animation: heartBeat 0.5s steps(2) infinite; }
@@ -275,3 +272,103 @@ canvas.gstage { position: static; width: 300px; height: 300px; image-rendering: 
   #hud .row { gap: 7px; font-size: 18px; } #hits { gap: 1px; } #hits svg { width: 12px; height: auto; } #time { min-width: 44px; } .pk { margin-left: 0; font-size: 17px; }
   #hud .ic-btn.skip { padding: 4px 6px 0; font-size: 18px; }
 }
+
+/* ---------- v0.21 arayüz cilası ---------- */
+/* her panel sığmazsa kayar; ortalama, taşınca üstü kesmesin */
+.panel { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.panel::-webkit-scrollbar { display: none; }
+.panel > * { flex-shrink: 0; }
+.panel > .scroll { flex-shrink: 1; }
+/* arka plandaki harita yazıyla yarışmasın */
+#menu, #garage, #gacha, #missions, #achievements, #cup { background: #10141ac4; }
+#home { background: #10141a66; }
+button:focus-visible { outline: 4px solid #fff; outline-offset: 5px; }
+
+/* bölüm kartı: üstte simgeler, ortada numara, altta yıldız */
+.lvl { height: 90px; gap: 5px; padding-top: 2px; }
+.lvl .ics { display: flex; gap: 5px; height: 16px; align-items: center; justify-content: center; }
+.lvl.locked .ics { opacity: 0.6; }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; min-height: 20px; max-width: 380px; font-size: 19px; color: #c9d1d9; text-shadow: 2px 2px 0 var(--ink); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+
+/* sonuç: asıl düğme en üstte ve tam genişlikte */
+.card .box { width: min(92vw, 400px); }
+.card .btns { width: 100%; }
+.card .btns button { flex: 1 1 130px; justify-content: center; white-space: nowrap; font-size: 24px; padding-left: 10px; padding-right: 10px; }
+#res-next, #res-done { order: -1; flex-basis: 100% !important; font-size: 32px !important; }
+.failed #res-retry { order: -2; flex-basis: 100%; font-size: 32px; background: var(--green); color: #fff; text-shadow: 2px 2px 0 var(--green-lo); --paper-lo: var(--green-lo); }
+.failed .stars { display: none; }
+.card h2 { text-align: center; font-size: clamp(34px, 10.5vw, 46px); }
+.res-coins { flex-wrap: wrap; justify-content: center; font-size: 30px; }
+.res-coins:empty { display: none; }
+.res-coins .sum { font-size: 20px; color: #c9d1d9; }
+.res-coins .gnote { flex-basis: 100%; text-align: center; line-height: 1.2; }
+
+/* menülerde bildirim altta: logoyu ve başlığı kapatmasın */
+body[data-screen="home"] .toast, body[data-screen="menu"] .toast { top: auto; bottom: max(20px, env(safe-area-inset-bottom)); }
+
+/* kısa dikey telefon */
+@media (max-height: 700px) and (orientation: portrait) { canvas.gstage { width: 230px; height: 230px; } #gacha .gtitle { font-size: 42px; } #menu { gap: 14px; } }
+
+/* yatay telefon */
+@media (orientation: landscape) and (max-height: 500px) {
+  .panel { padding: 12px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); gap: 12px; }
+  .gtitle { font-size: 34px; }
+  .home:not([hidden]) { display: grid; grid-template-columns: 340px 340px; gap: 14px 28px; align-content: safe center; justify-content: center; justify-items: center; }
+  .home .logo, .home .toprow, .home .playbtn { grid-column: 1; }
+  .home .duo { grid-column: 2; grid-row: 1; } .home .wide { grid-column: 2; grid-row: 2; } .home .tiles { grid-column: 2; grid-row: 3; }
+  .home .cheatbar { grid-column: 1; } .home .mini { grid-column: 2; } .home .ver { grid-column: 1 / -1; }
+  .logo.big .p { width: 70px; height: 70px; font-size: 66px; } .logo.big h1 { font-size: 42px; }
+  .home .duo, .home .toprow { align-self: center; }
+
+  #menu { gap: 9px; } #menu .gtitle, #menu .total { display: none; } .grid { grid-template-columns: repeat(5, 84px); gap: 14px; } .lvl { height: 80px; }
+  .district b { font-size: 32px; } #menu .pager { margin-top: 2px; } #menu .btns { position: absolute; left: 16px; top: 12px; margin: 0; } #menu .btns button { font-size: 22px; padding: 9px 12px 7px; }
+
+  #garage:not([hidden]) { display: grid; grid-template-columns: 300px 354px; gap: 8px 28px; justify-content: center; align-content: safe center; justify-items: center; }
+  #garage .gtitle { display: none; } #garage > * { grid-column: 1; } canvas.gprev { width: 270px; height: 144px; }
+  #garage .gmodels { grid-column: 2; grid-row: 1 / span 5; max-height: calc(100vh - 40px); align-self: center; } #garage .gcolors { gap: 12px 14px; } .gcol { width: 36px; height: 36px; }
+  .gcolors { grid-template-columns: repeat(5, 36px); }
+
+  #gacha:not([hidden]) { display: grid; grid-template-columns: 300px 340px; gap: 8px 28px; justify-content: center; align-content: safe center; justify-items: center; }
+  #gacha > * { grid-column: 2; } canvas.gstage { grid-column: 1; grid-row: 1 / span 7; align-self: center; width: 290px; height: 290px; }
+
+  #missions { gap: 9px; } #missions .mi-list { gap: 13px; width: min(92vw, 560px); } #missions .mi { padding: 7px 14px; gap: 5px 12px; } #missions .coins.big { font-size: 26px; } #missions .btns button { padding: 8px 18px 6px; }
+  .sheet { gap: 7px; } .mi-list.scroll, .cup-levels, .cup-total, .cup-tiers { width: min(92vw, 600px); } .sheet .btns button { padding: 8px 18px 6px; }
+  #cup .cup-sub { display: none; } .cup-tiers { gap: 8px 14px; } .tier { flex-direction: row; flex-wrap: nowrap; padding: 4px 8px 7px; } .tier .p { display: none; } .tier button { margin: 0; }
+  #cup { overflow-y: auto; } #cup .cup-levels { flex-shrink: 0; overflow: visible; display: grid; grid-template-columns: 1fr 1fr; gap: 11px 14px; }
+
+  .card .box { width: min(90vw, 560px); max-width: none; padding: 14px 24px 18px; gap: 8px; } .card h2 { font-size: 34px; } .stars { min-height: 0; } .stars svg { height: 40px; width: auto; }
+  #res-info { font-size: 20px; } .res-coins { font-size: 24px; } .card .btns { gap: 12px; } .card .btns button { padding-top: 9px; padding-bottom: 7px; font-size: 22px; } #res-next, #res-done, .failed #res-retry { font-size: 26px !important; }
+
+  #hud { height: 50px; padding-top: 4px; padding-bottom: 4px; } #hud .ic-btn { width: 38px; height: 38px; }
+  #hud .mid { display: flex; align-items: center; gap: 18px; } #hud .row { margin: 0; } #lvlname { font-size: 24px; }
+  #controls { height: auto; background: none; box-shadow: none; pointer-events: none; padding: 0 max(16px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  #controls .side { pointer-events: auto; } .pad { width: 78px; height: 78px; }
+  #hint { top: auto; bottom: 14px; max-width: calc(100vw - 420px); font-size: 19px; padding: 7px 12px 7px; } #hint .goal { margin-top: 3px; font-size: 17px; }
+  .intro { top: 34%; } .intro b { font-size: 46px; } .intro .nm { font-size: 24px; } .intro .tag { font-size: 18px; }
+  .toast { top: 60px; font-size: 20px; padding: 8px 14px 6px; }
+}
+
+/* küçük dikey telefon (360 px) */
+@media (max-width: 389px) {
+  .card .box { padding: 20px 18px 20px; gap: 13px; } .card .btns button { flex-basis: 118px; font-size: 22px; padding-left: 6px; padding-right: 6px; } .card .btns { gap: 14px; }
+  #controls { padding-left: 14px; padding-right: 14px; } #controls .side { gap: 12px; } .pad { width: 70px; height: 70px; }
+  .rp-top { font-size: 24px; } .rp-btns { gap: 12px; } .rp-btns button { font-size: 20px; padding: 10px 10px 8px; }
+  .mi .t { font-size: 21px; }
+}
+#rp-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } #rp-time { white-space: nowrap; }
+@media (max-height: 700px) and (orientation: portrait) {
+  #garage { gap: 11px; padding: 12px; } #garage .gtitle, #missions .gtitle { font-size: 40px; } #garage canvas.gprev { width: 225px; height: 120px; } #garage .gmodels { max-height: 218px; } #garage .gcol { width: 38px; height: 38px; }
+  #missions { gap: 14px; } #missions .mi { padding: 9px 12px; }
+  #hint { font-size: 20px; } .intro { top: 47%; } .intro b { font-size: 54px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #gacha .gstage { grid-column: 1; grid-row: 1 / span 7; align-self: center; width: 290px; height: 290px; }
+  #missions .gnote { display: none; }
+  #cup { gap: 9px; } #cup .cup-levels, #cup .cup-tiers, #cup .cup-total { width: min(94vw, 760px); } #cup .cup-levels { grid-template-columns: repeat(3, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .badge, .lvl.cur, #res-next, .logo.big .p, .mi button.ready, .tier button.ready { animation: none !important; } }
+/* garajda araba listesi boşluğa göre kısalsın, düğme hep görünsün */
+.panel > .gmodels { flex-shrink: 1; min-height: 110px; }
+@media (max-height: 700px) and (orientation: portrait) { #gacha .gstage { width: 200px; height: 200px; } #gacha { gap: 10px; } }
+@media (orientation: landscape) and (max-height: 500px) { #missions .coins.big { display: none; } #missions .gtitle { font-size: 30px; } }
