@@ -31,6 +31,8 @@ const LIST = [
   { id: 'theme10', name: 'Gezgin', desc: '10 farklı mekânda park et', icon: 'exit', stat: 'themes', goal: 10, reward: 200 },
   { id: 'cup10', name: 'Yarışmacı', desc: 'Kupada 10 kez bölüm bitir', icon: 'trophy', stat: 'cup', goal: 10, reward: 100 },
   { id: 'cupgold', name: 'Altın Kupa', desc: 'Haftalık Kupa’da altın al', icon: 'trophy', stat: 'gold', goal: 1, reward: 200 },
+  { id: 'buy1', name: 'İlk Alışveriş', desc: 'Mağazadan bir şey al', icon: 'bag', stat: 'buys', goal: 1, reward: 50 },
+  { id: 'looks8', name: 'Modifiyeci', desc: 'Mağazadan 8 görünüm al', icon: 'bag', stat: 'looks', goal: 8, reward: 400 },
   { id: 'streak7', name: 'Müdavim', desc: '7 gün üst üste gel', icon: 'heart', stat: 'streak', goal: 7, reward: 150 },
 ];
 
@@ -68,6 +70,7 @@ export function achievementEvent(e) {
     if (e.cup) inc('cup');
     if (e.theme && !s.themes.includes(e.theme)) s.themes.push(e.theme);
   }
+  if (e.type === 'buy') { inc('buys'); if (e.kind !== 'power') inc('looks'); }
   if (e.type === 'cup' && e.tier === 'gold') inc('gold');
   const p = progOf(s, e); n.streak = p.streak;
   const fresh = LIST.filter(a => !s.done.includes(a.id) && (p[a.stat] ?? 0) >= a.goal);

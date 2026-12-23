@@ -49,5 +49,5 @@ describe('günlük görevler', () => {
     const date = '2026-12-22'; store['park-ustasi.gunluk'] = JSON.stringify({ date, missions: [{ id: 'yok', goal: 2, prog: 0, claimed: false, reward: 10 }], streak: 4, lastLogin: date });
     expect(M.missionEvent({ type: 'pull' }, date)).toEqual([]); expect(M.describe(M.loadDaily(date).missions[0])).toBeTypeOf('string'); expect(M.loadDaily(date).streak).toBe(4);
   });
-  it('mükemmel park ödülü +15', () => expect(G.levelReward(3, 3, true).total).toBe(40));
+  it('mükemmel park ödülü +15, tekrarda +5', () => { expect(G.levelReward(0, 3, true).total).toBe(90); expect(G.levelReward(3, 3, true).total).toBe(10); });
 });

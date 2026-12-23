@@ -3,12 +3,12 @@ import { PX } from './render.js';
 
 // Görünen alanı ve iki yakınlığı hesapla: tüm bölüm (fit) ve arabayı takip eden yakın görünüm (near).
 // near, bir sanat pikseli tam sayı cihaz pikseline denk gelecek şekilde yuvarlanır (keskin pixel).
-export function fitView(view, W, H, top, bottom, level, dpr = 1, side = 0) {
+export function fitView(view, W, H, top, bottom, level, dpr = 1) {
   const lw = level?.w ?? 720, lh = level?.h ?? 1280;
   view.dpr = dpr;
-  view.area = { x: side, y: top, w: W - side * 2, h: H - top - bottom };
+  view.area = { x: 0, y: top, w: W, h: H - top - bottom };
   view.fit = Math.min(view.area.w / lw, view.area.h / lh);
-  const near = Math.max(view.fit, side ? Math.min(view.area.w / 640, view.area.h / 520) : Math.min(view.area.w / 540, view.area.h / 860));
+  const near = Math.max(view.fit, Math.min(view.area.w / 540, view.area.h / 860));
   const k = near * PX * dpr, r = Math.max(1, Math.round(k));
   view.near = (r / dpr / PX < view.fit ? Math.ceil(k) : r) / dpr / PX; // aşağı yuvarlanınca tüm haritadan bile uzak kalmasın
 }

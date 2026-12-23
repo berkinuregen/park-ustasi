@@ -51,12 +51,20 @@
     <div id="cup-levels" class="cup-levels scroll"></div>
     <div class="btns"><button id="cup-back" class="primary">Tamam</button></div>
   </section>
+  <section id="shop" class="panel sheet" hidden>
+    <h2 class="gtitle">Mağaza</h2>
+    <p class="coins big" id="sh-coins"></p>
+    <div id="sh-tabs" class="sh-tabs"></div>
+    <p id="sh-note" class="gnote"></p>
+    <div id="sh-list" class="scroll"></div>
+    <div class="btns"><button id="sh-back" class="primary">Tamam</button></div>
+  </section>
   <section id="home" class="panel home" hidden>
     <div class="logo big"><span class="p">P</span><div><h1>Park Ustası</h1><p>Çokobik Games</p></div></div>
     <div class="toprow"><p class="total" id="total"></p><p class="coins" id="coins"></p></div>
     <button id="h-play" class="playbtn"><span class="pl">OYNA</span><span id="h-next" class="sub"></span></button>
     <div class="duo"><button id="h-daily" class="daily"></button><button id="h-cup" class="daily cup-btn"></button></div>
-    <button id="h-levels" class="wide">Bölümler</button>
+    <div class="duo"><button id="h-levels" class="wide">Bölümler</button><button id="h-shop" class="wide shop-btn"></button></div>
     <div class="tiles">
       <button id="btn-garage" class="garage-btn"><span class="tic"></span>Garaj</button>
       <button id="btn-gacha" class="garage-btn gacha-btn"><span class="tic"></span>Kapsül</button>
@@ -66,7 +74,7 @@
     <div id="cheatbar" class="cheatbar" hidden><span>HİLE MODU</span><button id="ch-coins">+1000 coin</button><button id="ch-off">Kapat</button></div>
     <button id="h-music" class="mini"></button>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.21 · 300 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.22 · 300 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
   <section id="menu" class="panel" hidden>
     <h2 class="gtitle">Bölümler</h2>
@@ -102,6 +110,7 @@
     <p id="res-coins" class="res-coins"></p>
     <div class="btns">
       <button id="res-replay" class="replay-btn">Tekrarı izle</button>
+      <button id="res-skip" hidden></button>
       <button id="res-retry">Yeniden oyna</button>
       <button id="res-next" class="primary">Sonraki ›</button>
       <button id="res-done" class="primary">Tüm bölümler bitti!</button>
@@ -109,10 +118,12 @@
     </div>
   </div></section>
 
+  <div id="boosts" class="boosts" hidden></div>
   <div id="toast" class="toast px" hidden></div>
   <div id="slam" hidden></div>
   <div id="intro" class="intro" hidden></div>
   <canvas id="wipe"></canvas>
+  <div id="rotate"><i></i>Telefonu dik tut</div>
   <nav id="controls" hidden>
     <div class="side"><button class="pad" data-k="left" aria-label="Sola"></button><button class="pad" data-k="right" aria-label="Sağa"></button></div>
     <div class="side"><button class="pad rev" data-k="down" aria-label="Geri"></button><button class="pad gas" data-k="up" aria-label="Gaz"></button></div>

@@ -10,6 +10,7 @@ import { moverPose } from './gen.js';
 import PROPS from './props.json';
 import propsUrl from './assets/props.png';
 import { makeTerrain, WALK } from './terrain.js';
+import { equipped } from './shop.js';
 import { loadLook, colorOf, recolor, melocarCanvas, glowColor, carById, GOLD } from './garage.js';
 
 export const PX = 4 / 3;
@@ -87,6 +88,10 @@ function blitProp(g, o) {
 }
 const spriteCache = new Map();
 let look = loadLook();
+// mağazadan takılan ışık ve lastik izi
+let fx = { glow: equipped('glow'), trail: equipped('trail') };
+export function refreshFx() { fx = { glow: equipped('glow'), trail: equipped('trail') }; }
+export const playerFx = () => fx;
 // Garajda seçim değişince oyuncu sprite'larını yeniden üret
 export function setPlayerLook(l) { look = { ...l }; for (const k of [...spriteCache.keys()]) if (k.startsWith('player:')) spriteCache.delete(k); }
 export const playerLook = () => look;
@@ -98,7 +103,7 @@ export function drawPlayerPreview(cv, id = look.model, color = look.color) {
   const nm = `car:${id}:${color}`, def = carById(id);
   const spr = spriteCanvas(nm), sc = Math.max(1, Math.floor(Math.min(cv.width / (spr.height + 10), cv.height / (spr.width + 10))));
   g.save(); g.translate(cv.width / 2, cv.height / 2); g.rotate(Math.PI / 2);
-  if (def.melo) { const gl = spriteCanvas(nm, 'glow'); g.globalAlpha = 0.9; g.drawImage(gl, -gl.width * sc / 2, -gl.height * sc / 2, gl.width * sc, gl.height * sc); g.globalAlpha = 1; }
+  if (def.melo || fx.glow) { const gl = spriteCanvas(nm, fx.glow ? 'glow' + fx.glow.colors[0] : 'glow'); g.globalAlpha = 0.9; g.drawImage(gl, -gl.width * sc / 2, -gl.height * sc / 2, gl.width * sc, gl.height * sc); g.globalAlpha = 1; }
   g.globalAlpha = 0.35; g.drawImage(spriteCanvas(nm, 'shadow'), -spr.width * sc / 2 + 2 * sc, -spr.height * sc / 2 - 3 * sc, spr.width * sc, spr.height * sc); g.globalAlpha = 1;
   g.drawImage(spr, -spr.width * sc / 2, -spr.height * sc / 2, spr.width * sc, spr.height * sc); g.restore();
 }
@@ -118,9 +123,9 @@ function spriteCanvas(name, variant = 'base') {
     g.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
     if (carDef?.paint) recolor(g, sw, sh, colorOf(colId));
   }
-  if (variant === 'glow') { // neon alt ışık: arabanın çevresinde 3 piksellik, dama desenli hale
+  if (variant.startsWith('glow')) { // neon alt ışık: arabanın çevresinde 3 piksellik, dama desenli hale
     const src = g.getImageData(0, 0, sw, sh).data, P2 = 4, W2 = sw + P2 * 2, H2 = sh + P2 * 2, o = document.createElement('canvas'); o.width = W2; o.height = H2;
-    const og = o.getContext('2d'), im = og.createImageData(W2, H2), col = glowColor(carById(name === 'player' ? look.model : name.split(':')[1]).gold ? GOLD : colorOf(name === 'player' ? look.color : name.split(':')[2])).match(/\w\w/g).map(h => parseInt(h, 16));
+    const og = o.getContext('2d'), im = og.createImageData(W2, H2), col = (variant[4] === '#' ? variant.slice(4) : glowColor(carById(name === 'player' ? look.model : name.split(':')[1]).gold ? GOLD : colorOf(name === 'player' ? look.color : name.split(':')[2]))).match(/\w\w/g).map(h => parseInt(h, 16));
     const solid = (x, y) => x >= 0 && y >= 0 && x < sw && y < sh && src[(y * sw + x) * 4 + 3] > 0;
     for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
       let dmin = 9; for (let dy = -P2; dy <= P2; dy++) for (let dx = -P2; dx <= P2; dx++) if (solid(x - P2 + dx, y - P2 + dy)) dmin = Math.min(dmin, Math.max(Math.abs(dx), Math.abs(dy)));
@@ -710,7 +715,8 @@ export function drawScene(ctx, level, state, view, t) {
   if (art.walkers?.length) drawWalkers(g, art.walkers, t);
   // lastik izleri
   g.fillStyle = 'rgba(20,20,22,0.5)';
-  for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
+  if (!fx.trail) for (const m of state.skids) g.fillRect(Math.round(m.x / PX), Math.round(m.y / PX), 1, 1);
+  else { const K = fx.trail.colors; g.globalAlpha = 0.75; state.skids.forEach((m, i) => { g.fillStyle = K[Math.floor((m.n ?? i) / 10) % K.length]; g.fillRect(Math.round(m.x / PX) - 1, Math.round(m.y / PX) - 1, 3, 3); }); g.globalAlpha = 1; }
   // yerdeki coinler: dönen pixel para (daha önce toplananlar soluk)
   (level.pickups ?? []).forEach((pk, i) => {
     if (state.got?.includes(i)) return;
@@ -761,9 +767,10 @@ export function drawScene(ctx, level, state, view, t) {
     const gb = carBox(state.ghostPose), spr = spriteCanvas('player', 'ghost');
     g.save(); g.globalAlpha = 0.42; g.translate(Math.round(gb.x / PX), Math.round(gb.y / PX)); g.rotate(gb.a); g.drawImage(spr, -Math.floor(spr.width / 2), -Math.floor(spr.height / 2)); g.restore();
   }
-  if (atlasReady && pdef.melo) { // neon alt ışık, hafifçe nabız atar
-    const gl = spriteCanvas('player', 'glow'), x = Math.round(b.x / PX), y = Math.round(b.y / PX);
-    g.save(); g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5); g.translate(x, y); g.rotate(b.a); g.drawImage(gl, -Math.floor(gl.width / 2), -Math.floor(gl.height / 2)); g.restore();
+  const lit = valet ? null : fx.glow;
+  if (atlasReady && (pdef.melo || lit)) { // neon alt ışık, hafifçe nabız atar
+    const gl = spriteCanvas('player', lit ? 'glow' + lit.colors[Math.floor(t * 4) % lit.colors.length] : 'glow'), x = Math.round(b.x / PX), y = Math.round(b.y / PX);
+    g.save(); g.globalAlpha = lit ? 0.9 + 0.1 * Math.sin(t * 5) : 0.55 + 0.25 * Math.sin(t * 5); g.translate(x, y); g.rotate(b.a); g.drawImage(gl, -Math.floor(gl.width / 2), -Math.floor(gl.height / 2)); g.restore();
   }
   if (atlasReady) blitCar(g, b, me, state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
   else { g.save(); g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a); g.fillStyle = '#e63946'; g.fillRect(-16, -32, 32, 64); g.restore(); }

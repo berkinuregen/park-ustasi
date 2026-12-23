@@ -13,7 +13,7 @@ const POOL = [
   { id: 'three', kind: 'skill', text: n => `${n} bölümde 3 yıldız al`, goal: [1, 2, 3], reward: 50, test: e => e.type === 'finish' && e.stars === 3 },
   { id: 'perfect', kind: 'precision', text: n => (n > 1 ? `${n} kez MÜKEMMEL park yap` : 'MÜKEMMEL park yap'), goal: [1, 2], reward: 60, test: e => e.type === 'finish' && e.perfect },
   { id: 'reverse', kind: 'precision', text: n => `${n} kez geri geri park et`, goal: [1, 2], reward: 45, test: e => e.type === 'finish' && e.ok && e.backIn },
-  { id: 'pull', kind: 'capsule', text: () => 'Bir kapsül aç', goal: [1], reward: 30, test: e => e.type === 'pull' },
+  { id: 'pull', kind: 'capsule', min: Infinity, /* kapsül artık her gün alınamaz; eski kayıtlar için duruyor */ text: () => 'Bir kapsül aç', goal: [1], reward: 30, test: e => e.type === 'pull' },
   { id: 'valet', kind: 'mode', min: MODES, text: n => `${n} vale bölümü bitir`, goal: [1, 2], reward: 60, test: e => won(e) && e.mode === 'valet' },
   { id: 'delivery', kind: 'mode', min: MODES, text: n => `${n} teslimat bölümü bitir`, goal: [1, 2], reward: 60, test: e => won(e) && e.mode === 'delivery' },
   { id: 'exit', kind: 'mode', min: MODES, text: n => `${n} çıkış bölümü bitir`, goal: [1, 2], reward: 60, test: e => won(e) && e.mode === 'exit' },

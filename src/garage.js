@@ -13,13 +13,22 @@ export const COLORS = [
   { id: 'purple', name: 'Mor', h: 272, s: 0.7 },
   { id: 'black', name: 'Siyah', h: 230, s: 0.12, tone: 'dark' },
   { id: 'white', name: 'Beyaz', h: 210, s: 0.1, tone: 'light' },
+  // mağazadan alınanlar (price); grad: önden arkaya renk geçişi
+  { id: 'lime', name: 'Limon', h: 78, s: 0.9, price: 300 },
+  { id: 'bordo', name: 'Bordo', h: 348, s: 1, tone: 'deep', price: 400 },
+  { id: 'navy', name: 'Lacivert', h: 226, s: 0.9, tone: 'deep', price: 400 },
+  { id: 'mint', name: 'Nane', h: 156, s: 0.75, tone: 'pastel', price: 400 },
+  { id: 'lilac', name: 'Leylak', h: 268, s: 0.8, tone: 'pastel', price: 400 },
+  { id: 'sunset', name: 'Gün Batımı', h: 20, s: 0.95, grad: [48, -40], price: 1000 },
+  { id: 'ocean', name: 'Okyanus', h: 200, s: 0.9, grad: [165, 250], price: 1000 },
+  { id: 'rainbow', name: 'Gökkuşağı', h: 140, s: 0.9, grad: [0, 300], price: 2500 },
 ];
 // Arabalar. sprite: atlas anahtarı; paint: renk seçilebilir mi; gacha: kapsülden çıkar mı. Hepsi aynı boyda ve aynı sürüşte.
 export const RARITY = {
-  common: { name: 'Yaygın', color: '#b9c2cc', rate: 0.6, refund: 10 },
-  rare: { name: 'Nadir', color: '#4da3ff', rate: 0.27, refund: 25 },
-  epic: { name: 'Epik', color: '#c56bff', rate: 0.1, refund: 60 },
-  legend: { name: 'Efsane', color: '#ffd34d', rate: 0.03, refund: 150 },
+  common: { name: 'Yaygın', color: '#b9c2cc', rate: 0.6, refund: 50 },
+  rare: { name: 'Nadir', color: '#4da3ff', rate: 0.27, refund: 100 },
+  epic: { name: 'Epik', color: '#c56bff', rate: 0.1, refund: 200 },
+  legend: { name: 'Efsane', color: '#ffd34d', rate: 0.03, refund: 500 },
 };
 export const CARS = [
   { id: 'sport', name: 'Spor', sprite: 'player', rarity: 'epic', paint: true, start: true },
@@ -50,7 +59,7 @@ export function loadLook() {
 }
 
 // ---------- cüzdan: coin, sahip olunan arabalar, garanti sayacı
-const WKEY = 'park-ustasi.cuzdan', PULL = 100, PITY = 10;
+const WKEY = 'park-ustasi.cuzdan', PULL = 500, PITY = 10;
 export const PULL_COST = PULL;
 export function loadWallet() {
   let w; try { w = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch { w = null; }
@@ -62,7 +71,9 @@ export function saveWallet(w) { localStorage.setItem(WKEY, JSON.stringify(w)); }
 export function addCoins(n) { const w = loadWallet(); w.coins += n; saveWallet(w); return w; }
 
 // Bölüm ödülü: başarı + yıldız + ilk bitiriş + yeni yıldız
-export function levelReward(prevStars, stars, perfect = false) {
+// Aynı bölümü yeni yıldız almadan tekrarlamak az kazandırır (kolay bölümde coin biriktirme olmasın); günün bölümü tam öder
+export function levelReward(prevStars, stars, perfect = false, full = false) {
+  if (prevStars && stars <= prevStars && !full) { const parts = [['Tekrar', 5]]; if (perfect) parts.push(['Mükemmel', 5]); return { total: perfect ? 10 : 5, parts }; }
   const parts = [['Park', 10], ['Yıldız', 5 * stars]];
   if (perfect) parts.push(['Mükemmel', 15]);
   if (!prevStars) parts.push(['İlk kez', 20]);
@@ -95,10 +106,12 @@ function hsl(h, s, l) { // → [r,g,b] 0-255
 const hex = ([r, g, b]) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 // Rengin 5 tonu: k = -2 (en koyu) .. +2 (en açık)
 export function shade(c, k) {
-  const L0 = c.tone === 'dark' ? 0.2 : c.tone === 'light' ? 0.82 : c.tone === 'gold' ? 0.56 : 0.52, st = c.tone === 'dark' ? 0.08 : c.tone === 'light' ? 0.07 : c.tone === 'gold' ? 0.16 : 0.13;
+  const L0 = c.tone === 'dark' ? 0.2 : c.tone === 'deep' ? 0.3 : c.tone === 'pastel' ? 0.74 : c.tone === 'light' ? 0.82 : c.tone === 'gold' ? 0.56 : 0.52, st = c.tone === 'dark' ? 0.08 : c.tone === 'light' ? 0.07 : c.tone === 'gold' ? 0.16 : 0.13;
   return hsl(c.h, c.s, Math.max(0.04, Math.min(0.96, L0 + k * st)));
 }
 export const swatch = c => hex(shade(c, 0));
+// Renk düğmesi: geçişli boyalarda sert basamaklı şerit
+export const swatchCss = c => { if (!c.grad) return swatch(c); const n = 5; return `linear-gradient(${Array.from({ length: n }, (_, i) => { const k = hex(hsl((c.grad[0] + (c.grad[1] - c.grad[0]) * i / (n - 1) + 360) % 360, c.s, 0.55)); return `${k} ${i * 100 / n}% ${(i + 1) * 100 / n}%`; }).join(',')})`; };
 
 // Spor araba: kırmızı gövde piksellerini seçilen renge çevir (açıklık korunur; beyaz şerit, cam, lastik değişmez)
 export function recolor(g, w, h, c) {
@@ -111,8 +124,9 @@ export function recolor(g, w, h, c) {
     let hue = ((gg - b) / ch) * 60; if (hue < 0) hue += 360;
     if (hue > 25 && hue < 330) continue;
     const sat = ch / (1 - Math.abs(2 * l - 1) || 1);
-    const L2 = c.tone === 'dark' ? l * 0.42 : c.tone === 'light' ? Math.min(0.95, 0.55 + l * 0.45) : Math.min(0.88, l * 0.85 + 0.2);
-    const [R, G, B] = hsl(c.h, Math.min(1, sat * c.s), L2);
+    const L2 = c.tone === 'dark' ? l * 0.42 : c.tone === 'deep' ? l * 0.62 : c.tone === 'pastel' ? Math.min(0.9, 0.42 + l * 0.52) : c.tone === 'light' ? Math.min(0.95, 0.55 + l * 0.45) : Math.min(0.88, l * 0.85 + 0.2);
+    const y = Math.floor(i / 4 / w), hh = c.grad ? (c.grad[0] + (c.grad[1] - c.grad[0]) * Math.floor(y / h * 12) / 11 + 360) % 360 : c.h;
+    const [R, G, B] = hsl(hh, Math.min(1, sat * c.s), L2);
     d[i] = R; d[i + 1] = G; d[i + 2] = B;
   }
   g.putImageData(im, 0, 0);

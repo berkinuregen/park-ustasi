@@ -23,6 +23,7 @@ const B = {
   medal: ['.#####.', '.#.#.#.', '..#.#..', '..###..', '.#...#.', '#..#..#', '#.###.#', '#..#..#', '.#...#.', '..###..'],
   car: ['..####..', '.#....#.', '.#....#.', '########', '#.####.#', '########', '.#....#.'],
   capsule: ['..###..', '.#####.', '#######', '.......', '#.....#', '.#...#.', '..###..'],
+  bag: ['..###..', '.#...#.', '#######', '#######', '##.#.##', '#######', '#######'],
   list: ['#.#####', '.......', '#.#####', '.......', '#.#####'],
   next: ['#..#..', '##.##.', '######', '##.##.', '#..#..'],
 };
@@ -33,3 +34,6 @@ export function ic(name, color = 'currentColor', px = 3, shadow = 'rgba(0,0,0,.4
   const sh = shadow ? `<g fill="${shadow}" transform="translate(0 1)">${r}</g>` : '';
   return `<svg class="ic" width="${w * px}" height="${(h + (shadow ? 1 : 0)) * px}" viewBox="0 0 ${w} ${h + (shadow ? 1 : 0)}" shape-rendering="crispEdges" aria-hidden="true">${sh}<g fill="${color}">${r}</g></svg>`;
 }
+
+// Aynı bitmap'leri tuvale çizmek isteyenler için
+export const bitmap = name => B[name];

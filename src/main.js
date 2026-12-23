@@ -8,20 +8,21 @@ import { stepCar, collides, isParked, inSpot, starsFor, MAX_HITS, carBox, carsTo
 import { corners, obbOverlap, circleObbOverlap } from './geom.js';
 import { moverPose } from './gen.js';
 import { startMusic, unlockMusic, setMusicMuted, isMusicMuted } from './music.js';
-import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, drawPlayerPreview, carThumb } from './render.js';
-import { COLORS, CARS, RARITY, saveLook, swatch, colorOf, carById, loadWallet, levelReward, addCoins, pull, PULL_COST } from './garage.js';
+import { drawScene, drawMenuBg, pixelArrow, onArtReady, PX, levelArt, setPlayerLook, playerLook, refreshFx, playerFx, drawPlayerPreview, carThumb } from './render.js';
+import { COLORS, CARS, RARITY, saveLook, swatchCss, colorOf, carById, loadWallet, levelReward, addCoins, pull, PULL_COST } from './garage.js';
+import { POWERS, PAINTS, LOOKS, loadShop, owns, countOf, buy, equip, equipped, spend, leavesTrail } from './shop.js';
 import { drawGacha, T_OPEN } from './gacha.js';
 import { loadDaily, describe as missionText, claimLogin, missionEvent, claimMission, claimable, today } from './missions.js';
 import { achievementEvent, listAchievements, claimAchievement, claimableAch } from './achievements.js';
 import { THEMES, MODES, themeOf } from './themes.js';
 import { cupEvent, loadCup, peekCup, cupTwist, claimCup, cupClaimable } from './events.js';
-import { ic } from './icons.js';
+import { ic, bitmap } from './icons.js';
 import { sensorDistances, sensorLevel } from './sensor.js';
 import { sfx, unlock, engineUpdate, isMuted, setMuted } from './sfx.js';
 import { Input } from './input.js';
 import { fitView, updateCamera } from './camera.js';
 import { snap, ReplaySim, recordVideo, saveVideo, videoType } from './replay.js';
-import { loadProgress, saveStars, isUnlocked as isUnlockedReal } from './progress.js';
+import { loadProgress, saveStars, skipLevel, isUnlocked as isUnlockedReal } from './progress.js';
 import { isCheat, toggleCheat } from './cheat.js';
 import { saveGhost, loadGhost, ghostPose } from './ghost.js';
 const isUnlocked = (p, id) => isCheat() || isUnlockedReal(p, id);
@@ -33,16 +34,16 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch', isTouch);
 
 let level = null, state = null, view = { scale: 1, ox: 0, oy: 0, shake: 0, flash: 0, flashColor: '#fff' }, screen = 'menu', last = 0, clock = 0;
-let confetti = [];
+let confetti = [], flat = false;
 
 // ---------- düzen
 function layout() {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
   canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // yatay telefon: tuşlar altta şerit değil, haritanın iki yanında durur
-  const flat = isTouch && W > H && H < 500, play = screen !== 'replay';
-  fitView(view, W, H, flat && play ? 50 : 64, flat && play ? 6 : isTouch && play ? 150 : 12, level, dpr, flat && play ? 196 : 0);
+  // telefon yatay kullanılmaz: uyarı çıkar, oyun bekler
+  flat = isTouch && W > H && H < 500; document.body.classList.toggle('flat', flat); if (flat) input.reset();
+  fitView(view, W, H, 64, isTouch && screen !== 'replay' ? 150 : 12, level, dpr);
 }
 
 function drawTargetArrow() {
@@ -82,7 +83,7 @@ const totalHtml = prog => `${ic('star', '#ffd34d', 3)} ${Object.values(prog.star
 // Sıradaki bölüm: açık olanlardan ilk yıldızsızı (yoksa en sonuncusu)
 function nextLevel(prog) {
   let hi = LEVELS[0];
-  for (const l of LEVELS) { if (!isUnlockedReal(prog, l.id)) break; hi = l; if (!(prog.stars[l.id] > 0)) return l; }
+  for (const l of LEVELS) { if (!isUnlockedReal(prog, l.id)) break; hi = l; if (!(prog.stars[l.id] > 0) && !prog.skipped?.[l.id]) return l; }
   return hi;
 }
 // ---------- ana menü
@@ -132,7 +133,7 @@ function renderGarage() {
       : `<button class="gmodel locked" disabled style="--rc:${rc}"><span class="q">?</span>${RARITY[m.rarity].name}</button>`;
   }).join('');
   $('#gcolors').hidden = !def.paint;
-  $('#gcolors').innerHTML = COLORS.map(k => `<button class="gcol ${k.id === L.color ? 'on' : ''}" data-c="${k.id}" style="background:${swatch(k)}" aria-label="${k.name}"></button>`).join('');
+  $('#gcolors').innerHTML = COLORS.filter(k => !k.price || owns('paint', k.id)).map(k => `<button class="gcol ${k.id === L.color ? 'on' : ''}" data-c="${k.id}" style="background:${swatchCss(k)}" aria-label="${k.name}"></button>`).join('');
   onArtReady(() => { drawPlayerPreview($('#gprev')); if (!$('#gmodels img')?.src.startsWith('data')) renderGarage(); });
 }
 function changeLook(patch) { const L = { ...playerLook(), ...patch }; setPlayerLook(L); saveLook(L); renderGarage(); }
@@ -148,7 +149,7 @@ function renderGacha() {
   const w = loadWallet(), busy = gacha && !gacha.revealed;
   $('#ga-coins').innerHTML = coinsHtml(w.coins);
   const b = $('#ga-pull'); b.innerHTML = `Çek · ${ic('coin', '#fff', 3)} ${PULL_COST}`; b.disabled = busy || w.coins < PULL_COST;
-  if (!gacha) { $('#ga-rar').textContent = ''; $('#ga-name').textContent = w.coins < PULL_COST ? `Bölüm bitirerek coin kazan` : 'Bir kapsül çek!'; }
+  if (!gacha) { $('#ga-rar').textContent = ''; $('#ga-name').textContent = w.coins < PULL_COST ? `${PULL_COST - w.coins} coin daha lazım` : 'Bir kapsül çek!'; }
 }
 function gachaReveal() {
   const r = gacha.res, R = RARITY[r.rarity];
@@ -253,11 +254,64 @@ function tickGacha(dt) {
 }
 $('#g-done').onclick = showHome;
 
+// ---------- mağaza
+const TABS = [['power', 'Güçler', 'Bölüm başında kullan. Yıldız kazandırmaz: çarpma yine sayılır.'], ['paint', 'Boya', 'Garajdaki renklerine eklenir.'], ['glow', 'Işık', 'Arabanın altında yanar.'], ['trail', 'İz', 'Dönüşlerde yola renk bırakır.'], ['party', 'Kutlama', 'Park edince ekrana yağar.']];
+let shopTab = 'power', armed = null; // armed: ilk dokunuşta onay bekleyen ürün
+function showShop() { screen = 'shop'; setScreen('shop'); armed = null; renderShop(); $('#sh-list').scrollTop = 0; }
+const pricetag = n => `${ic('coin', '#15181c', 2)} ${n}`;
+function renderShop() {
+  const w = loadWallet(), s = loadShop(), L = playerLook(), T = TABS.find(t => t[0] === shopTab);
+  $('#sh-coins').innerHTML = coinsHtml(w.coins); $('#sh-note').textContent = T[2];
+  $('#sh-tabs').innerHTML = TABS.map(([id, n]) => `<button data-tab="${id}" class="${id === shopTab ? 'on' : ''}">${n}</button>`).join('');
+  const label = x => (armed === x.id ? 'Onayla' : pricetag(x.price)), st = x => `${armed === x.id ? 'arm' : ''} ${w.coins < x.price ? 'poor' : ''}`;
+  const list = $('#sh-list'); list.className = `scroll ${shopTab === 'power' ? 'mi-list' : 'sh-grid'}`;
+  if (shopTab === 'power') { list.innerHTML = POWERS.map(p => `<div class="mi ach"><span class="aic">${ic(p.icon, p.color, 4)}</span><span class="t">${p.name}</span><button data-buy="${p.id}" class="${st(p)}">${label(p)}</button><span class="d">${p.desc}</span><span class="p">Çantada: ${s.bag[p.id] ?? 0}</span></div>`).join(''); return; }
+  const car = carById(L.model).paint ? L.model : 'sport';
+  list.innerHTML = (shopTab === 'paint' ? PAINTS : LOOKS[shopTab]).map(x => {
+    const own = owns(shopTab, x.id, s), on = own && (shopTab === 'paint' ? L.color === x.id : s.on[shopTab] === x.id);
+    const bg = x.colors && `linear-gradient(90deg,${x.colors.map((c, i, a) => `${c} ${i * 100 / a.length}% ${(i + 1) * 100 / a.length}%`).join(',')})`;
+    const pic = shopTab === 'paint' ? `<img alt="" src="${carThumb(car, x.id)}">` : shopTab === 'glow' ? `<span class="gl" style="background:${bg}"><img alt="" src="${carThumb(L.model, L.color)}"></span>`
+      : shopTab === 'trail' ? `<span class="tr"><i style="background:${bg.replace('90deg', '180deg')}"></i><i style="background:${bg.replace('90deg', '180deg')}"></i></span>` : `<span class="pt">${[4, 3, 3].map((k, i) => ic(x.icon, x.colors[i % 2], k)).join('')}</span>`;
+    return `<button class="si ${own ? 'own' : st(x)} ${on ? 'on' : ''}" data-id="${x.id}"><span class="pic">${pic}</span><span class="nm">${x.name}</span><span class="pr">${own ? (on ? 'Takılı' : 'Tak') : label(x)}</span></button>`;
+  }).join('');
+  onArtReady(() => { if (screen === 'shop' && $('#sh-list img') && !$('#sh-list img').src.startsWith('data')) renderShop(); });
+}
+$('#sh-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { shopTab = b.dataset.tab; armed = null; renderShop(); $('#sh-list').scrollTop = 0; } });
+$('#sh-list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = b.dataset.buy ?? b.dataset.id, kind = shopTab, it = (kind === 'power' ? POWERS : kind === 'paint' ? PAINTS : LOOKS[kind]).find(x => x.id === id);
+  const wear = () => { if (kind === 'paint') { const L = { ...playerLook(), color: id }; if (!carById(L.model).paint) { toast(`Boya garajda hazır: <b>${carById(L.model).name}</b> boyanamıyor`); return; } setPlayerLook(L); saveLook(L); } else if (kind !== 'power') { equip(kind, id); refreshFx(); if (kind === 'party' && equipped('party')) party(innerWidth / 2, innerHeight * 0.4, 60); } };
+  if (kind !== 'power' && owns(kind, id)) { armed = null; wear(); return renderShop(); }
+  const miss = it.price - loadWallet().coins;
+  if (miss > 0) { armed = null; toast(`${ic('coin', '#ffd34d', 2)} <b>${miss}</b> coin daha lazım`, 1600); return renderShop(); }
+  if (armed !== id) { armed = id; return renderShop(); } // yanlış dokunuşla coin gitmesin
+  armed = null; if (!buy(kind, id)) return renderShop();
+  claimFx(b); wear();
+  const da = achievementEvent({ type: 'buy', kind }); if (da.length) toast(`${ic('trophy', '#ffd34d', 2)} Başarım: <b>${da[0].name}</b>`);
+  renderShop();
+});
+$('#h-shop').onclick = showShop;
+$('#sh-back').onclick = showHome;
+
+// ---------- güçler: bölüm başlamadan takılır, ilk hareketle birlikte harcanır
+function renderBoosts() {
+  const el = $('#boosts'), can = state && !state.started && !state.done ? POWERS.filter(p => p.id !== 'skip' && countOf(p.id) > 0 && (p.id !== 'time' || level.limit)) : [];
+  el.hidden = !can.length || screen !== 'game';
+  el.innerHTML = can.map(p => `<button data-p="${p.id}" class="${state.boost[p.id] ? 'on' : ''}">${ic(p.icon, p.color, 3)} ${p.name} ${state.boost[p.id] ? '✓' : `x${countOf(p.id)}`}</button>`).join('');
+}
+$('#boosts').addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b || state.started) return;
+  const id = b.dataset.p, on = (state.boost[id] = !state.boost[id]);
+  if (id === 'life') { level.maxHits += on ? 1 : -1; $('#hits').dataset.n = ''; } else state.bonus += on ? 10 : -10;
+  b.blur(); updateHud(); renderBoosts();
+});
+$('#res-skip').onclick = () => { const id = level.id; if (!spend('skip')) return; skipLevel(id); go(() => start(id + 1)); };
+
 function setScreen(name) {
   document.body.dataset.screen = name;
-  for (const id of ['home', 'menu', 'hud', 'result', 'garage', 'replay', 'gacha', 'missions', 'achievements', 'cup']) $('#' + id).hidden = true;
+  for (const id of ['home', 'menu', 'hud', 'result', 'garage', 'replay', 'gacha', 'missions', 'achievements', 'cup', 'shop', 'boosts']) $('#' + id).hidden = true;
   if (name === 'home') $('#home').hidden = false;
-  if (['missions', 'achievements', 'cup'].includes(name)) $('#' + name).hidden = false;
+  if (['missions', 'achievements', 'cup', 'shop'].includes(name)) $('#' + name).hidden = false;
   if (name === 'gacha') $('#gacha').hidden = false;
   if (name === 'replay') $('#replay').hidden = false;
   if (name === 'garage') $('#garage').hidden = false;
@@ -273,7 +327,7 @@ function start(id, over = null) {
   const base = LEVELS.find(l => l.id === id); level = { ...base, ...over, over, goals: base.goals ?? [base.spot], obstacles: [...base.obstacles], valet: [], mode: base.mode ?? 'park' };
   level.spot = level.goals[0]; level.help = (fails.get(id) ?? 0) >= 3 ? 1 : 0; level.maxHits = (base.hearts ?? MAX_HITS) + level.help;
   startMusic('game'); menuPage = Math.floor((id - 1) / 10);
-  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, stage: 0, bonus: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null, rec: [] };
+  state = { car: { ...level.start, v: 0, steer: 0 }, hits: 0, time: 0, stage: 0, bonus: 0, parkProgress: 0, cooldown: 0, flash: 0, freeze: 0, beepT: 0, skids: [], sparks: [], braking: false, done: false, sensor: null, rec: [], boost: {} };
   confetti = []; view.shake = 0; view.flash = 0; $('#slam').hidden = true; sfx.start();
   input.reset();
   $('#lvlname').textContent = `${level.id}. ${level.name}`;
@@ -284,7 +338,7 @@ function start(id, over = null) {
   state.mt = (level.movers ?? []).map(m => m.ph); state.got = []; state.banked = new Set(loadPicked()[level.id] ?? []);
   $('#hint').innerHTML = `${level.help ? 'Yardım: bu bölümde +1 canın var. ' : ''}${level.hint}<span class="goal">${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)}${ic('star', '#ffd34d', 2)} çarpmadan, ${level.par} sn içinde${state.ghost ? ` · rekorun ${state.ghost.time.toFixed(1)} sn (hayalet)` : ''}</span>`;
   $('#hint').classList.remove('fade', 'gone', 'ghost'); $('#intro').classList.remove('ghost'); void $('#hint').offsetWidth; $('#hint').classList.add('fade');
-  screen = 'game'; layout(); setScreen('game'); updateHud();
+  screen = 'game'; layout(); setScreen('game'); updateHud(); renderBoosts();
   const WXN = { night: ['moon', 'GECE'], rain: ['drop', 'YAĞMUR'], snow: ['flake', 'KAR'] }, tags = [];
   if (level.weather) tags.push(`<span class="tag">${ic(WXN[level.weather][0], '#cfe3ff', 2)}${WXN[level.weather][1]}</span>`);
   tags.push(maxHits() === 1 ? `<span class="tag red">${ic('heart', '#fff', 2)}TEK CAN!</span>` : `<span class="tag">${ic('heart', '#ff4d5a', 2)}${maxHits()} CAN</span>`);
@@ -388,7 +442,7 @@ function finish(ok, why = 'hit') {
   if (doneAch.length) setTimeout(() => toast(`${ic('trophy', '#ffd34d', 2)} Başarım: <b>${doneAch[0].name}</b>`), (ok ? 2300 : 1200) + (doneMissions.length ? 3100 : 0));
   $('#res-coins').innerHTML = '';
   if (ok) {
-    const rw = levelReward(prevStars, stars, perfect);
+    const rw = levelReward(prevStars, stars, perfect, !!level.daily && !loadDailyLevel().done);
     const fresh = state.got.filter(i => !state.banked.has(i));
     if (fresh.length) { rw.parts.push(['Toplanan', 5 * fresh.length]); rw.total += 5 * fresh.length; savePicked(level.id, [...state.banked, ...fresh]); }
     const dd = loadDailyLevel();
@@ -405,13 +459,15 @@ function finish(ok, why = 'hit') {
   if (cupRes) $('#res-info').insertAdjacentHTML('beforeend', `<br>Kupa puanı: ${cupRes.score}${cupRes.improved ? ' · en iyi!' : ` (en iyi ${cupRes.best})`}`);
   if (ok && saveGhost(level.id, state.rec, state.time, level.rev) && state.ghost) $('#res-info').insertAdjacentHTML('beforeend', '<span class="newrec">YENİ REKOR!</span>');
   const hasNext = !level.over && (ok || isCheat()) && LEVELS.some(l => l.id === level.id + 1);
+  const nSkip = countOf('skip'), next = LEVELS.some(l => l.id === level.id + 1) && !level.over && !ok && !isUnlockedReal(loadProgress(), level.id + 1);
+  $('#res-skip').hidden = !(next && nSkip); $('#res-skip').innerHTML = `${ic('next', '#15181c', 2)} Bileti kullan, geç (${nSkip})`;
   $('#res-next').hidden = !hasNext; $('#result').classList.toggle('failed', !ok);
   $('#res-done').hidden = !(ok && !hasNext); $('#res-done').textContent = level.cup ? 'Kupaya dön' : level.daily ? 'Ana menü' : 'Tüm bölümler bitti!'; $('#res-menu').hidden = !!level.over && ok;
   engineUpdate(false, 0); state.sensor = null;
   if (ok) {
     navigator.vibrate?.(perfect ? [30, 40, 30, 40, 60] : [30, 40, 30]); sfx.park(); slam(perfect ? 'MÜKEMMEL!' : exit ? 'ÇIKTIN!' : 'PARK!', perfect ? '#ffd34d' : '#5cf08f');
     if (perfect) setTimeout(() => sfx.reveal('legend'), 350);
-    view.flash = 0.5; view.flashColor = '#ffffff'; burst(innerWidth / 2, innerHeight * 0.42, 90);
+    view.flash = 0.5; view.flashColor = '#ffffff'; party(innerWidth / 2, innerHeight * 0.42, 90);
     for (let i = 0; i < stars; i++) setTimeout(() => sfx.star(i), 1000 + i * 260);
   } else { sfx.fail(); slam(why === 'time' ? 'SÜRE!' : 'KAZA!', '#ff4d5a'); }
   setTimeout(() => { if (state?.done) { $('#slam').hidden = true; setScreen('result'); } }, ok ? 900 : 700);
@@ -427,7 +483,7 @@ function update(dt) {
   // süre ilk dokunuşta başlar; o ana kadar yazılar okunabilir, araba arkalarında kalırsa saydamlaşır
   if (!s.started) {
     if (!(inp.throttle || inp.steer || inp.brake)) { coverCheck(); return; }
-    s.started = true; $('#hint').classList.add('gone'); $('#intro').hidden = true;
+    s.started = true; for (const id in s.boost) if (s.boost[id]) spend(id); $('#boosts').hidden = true; $('#hint').classList.add('gone'); $('#intro').hidden = true;
   }
   s.time += dt; s.cooldown -= dt;
   if (level.limit) { const left = level.limit + s.bonus - s.time; if (left <= 0) return finish(false, 'time'); if (left < 5 && Math.ceil(left) !== s.tick) { s.tick = Math.ceil(left); sfx.beep(2); } } s.flash -= dt;
@@ -449,8 +505,8 @@ function update(dt) {
     burst(view.ox + pk.x * view.scale, view.oy + pk.y * view.scale, 14);
   });
   // lastik izi
-  if (Math.abs(s.car.steer) > 0.4 && Math.abs(s.car.v) > 140) {
-    const b = carBox(s.car), c = corners(b); s.skids.push({ x: c[2][0], y: c[2][1] }, { x: c[3][0], y: c[3][1] });
+  if (leavesTrail(s.car.steer, s.car.v, playerFx().trail)) {
+    const b = carBox(s.car), c = corners(b), n = s.skidN = (s.skidN ?? 0) + 2; s.skids.push({ x: c[2][0], y: c[2][1], n }, { x: c[3][0], y: c[3][1], n });
     if (s.skids.length > 800) s.skids.splice(0, 2);
   }
   for (const p of s.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2; }
@@ -483,7 +539,7 @@ function update(dt) {
 
 function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; clock += dt;
-  if (screen === 'game') update(dt);
+  if (screen === 'game' && !flat) update(dt);
   ctx.fillStyle = '#101317'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   if (level && screen === 'game') {
     updateCamera(view, state, level);
@@ -509,7 +565,7 @@ function frame(ts) {
   }
   // ekran flaşı ve pixel konfeti (ekran uzayında)
   if (view.flash > 0) { ctx.globalAlpha = Math.min(1, view.flash) * 0.6; ctx.fillStyle = view.flashColor; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalAlpha = 1; view.flash -= dt * 2.2; }
-  for (const p of confetti) { p.vy += 900 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, (Math.floor(p.life * 12) & 1) ? p.s : Math.max(2, p.s >> 1)); }
+  for (const p of confetti) { p.vy += 900 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; ctx.fillStyle = p.c; if (p.bm) { const X = Math.round(p.x), Y = Math.round(p.y); p.bm.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') ctx.fillRect(X + i * p.s, Y + j * p.s, p.s, p.s); }); continue; } ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, (Math.floor(p.life * 12) & 1) ? p.s : Math.max(2, p.s >> 1)); }
   confetti = confetti.filter(p => p.life > 0 && p.y < innerHeight + 20);
   drawWipe(dt);
   requestAnimationFrame(frame);
@@ -518,6 +574,11 @@ function frame(ts) {
 const CONF = ['#ffd34d', '#5cf08f', '#ff4d5a', '#4da3ff', '#ffffff', '#ff8fd0'];
 function burst(x, y, n) {
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 250 + Math.random() * 520; confetti.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 380, s: 4 + 2 * Math.floor(Math.random() * 3), c: CONF[i % CONF.length], life: 1.6 + Math.random() }); }
+}
+// Kutlama: mağazadan takılan şekil varsa onunla, yoksa düz konfeti
+function party(x, y, n) {
+  const P = equipped('party'), from = confetti.length; burst(x, y, P ? Math.round(n * 0.7) : n);
+  if (P) for (const [i, p] of confetti.slice(from).entries()) { p.c = P.colors[i % P.colors.length]; p.bm = bitmap(P.icon); p.s = 2 + (i % 3); }
 }
 function slam(text, color) {
   const el = $('#slam'); el.textContent = text; el.style.color = color; el.hidden = false;
@@ -580,7 +641,7 @@ $('#res-next').onclick = () => go(() => start(level.id + 1));
 $('#res-menu').onclick = () => go(leave);
 $('#res-done').onclick = () => go(leave);
 addEventListener('keydown', e => {
-  if (screen !== 'game') return;
+  if (screen !== 'game' || flat) return;
   if (e.code === 'KeyR') restart();
   if (e.code === 'Escape') leave();
   if (e.code === 'Enter' && state?.done && !$('#res-next').hidden) start(level.id + 1);
@@ -596,6 +657,7 @@ $('#h-music').onclick = () => { setMusicMuted(!isMusicMuted()); musicBtn(); if (
 soundIcon();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { unlock(); unlockMusic(); }, { passive: true });
 for (const [k, n, c] of [['left', 'left', '#fff'], ['right', 'right', '#fff'], ['down', 'rev', '#fff'], ['up', 'up', '#fff']]) $(`.pad[data-k="${k}"]`).innerHTML = ic(n, c, 6);
+$('#h-shop').innerHTML = `${ic('bag', '#fff', 3)} Mağaza`;
 for (const [id, n] of [['garage', 'car'], ['gacha', 'capsule'], ['missions', 'list'], ['ach', 'medal']]) $(`#btn-${id} .tic`).innerHTML = ic(n, '#fff', n === 'medal' ? 3 : 4);
 $('#res-next').innerHTML = `Sonraki ${ic('next', '#fff', 3)}`;
 onArtReady(() => {}); // görseller yüklenince sahne kendini yeniler (önbellek anahtarı)

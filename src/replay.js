@@ -2,6 +2,8 @@
 // (araba, lastik izleri, kıvılcımlar, sensör) yeniden kurar. recordVideo aynı tekrarı dikey (720×1280)
 // bir video dosyasına çevirir.
 import { drawScene } from './render.js';
+import { playerFx } from './render.js';
+import { leavesTrail } from './shop.js';
 import { fitView, updateCamera } from './camera.js';
 import { carBox } from './car.js';
 import { corners } from './geom.js';
@@ -17,7 +19,7 @@ function rng(seed) { let x = seed >>> 0 || 1; return () => ((x = (Math.imul(x, 1
 
 export class ReplaySim {
   constructor(rec) { this.rec = rec; this.duration = rec.length ? rec[rec.length - 1].t : 0; this.reset(); }
-  reset() { this.i = 0; this.t = -1; this.skids = []; this.sparks = []; this.hits = 0; this.r = rng(99); }
+  reset() { this.i = 0; this.t = -1; this.n = 0; this.skids = []; this.sparks = []; this.hits = 0; this.r = rng(99); }
   // t anındaki sahne durumu (zaman yalnızca ileri akar; geri gidilirse baştan kurulur)
   at(t) {
     const R = this.rec; if (!R.length) return null;
@@ -26,7 +28,7 @@ export class ReplaySim {
     const dt = this.t < 0 ? 0 : t - this.t; this.t = t;
     while (this.i < R.length - 1 && R[this.i + 1].t <= t) {
       const f = R[++this.i];
-      if (Math.abs(f.st) > 0.4 && Math.abs(f.v) > 140) { const c = corners(carBox(f)); this.skids.push({ x: c[2][0], y: c[2][1] }, { x: c[3][0], y: c[3][1] }); }
+      if (leavesTrail(f.st, f.v, playerFx().trail)) { const c = corners(carBox(f)), n = this.n = (this.n ?? 0) + 2; this.skids.push({ x: c[2][0], y: c[2][1], n }, { x: c[3][0], y: c[3][1], n }); }
       if (f.h > this.hits) for (const [x, y] of corners(carBox(f))) for (let k = 0; k < 4; k++) this.sparks.push({ x, y, vx: (this.r() - 0.5) * 160, vy: (this.r() - 0.5) * 160, life: 1 });
       this.hits = f.h;
     }
