@@ -6,6 +6,8 @@ import { lv, rng, transform } from './builder.js';
 import TABLE from './gen-table.js';
 import { collides } from './car.js';
 import { obbOverlap } from './geom.js';
+import { THEMES, MODES, themeOf, modeOf } from './themes.js';
+import { makePlaces, PLACE_NAMES } from './places.js';
 
 const P = Math.PI;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), R = Math.round;
@@ -20,31 +22,26 @@ export function difficulty(n) {
   return clamp(d);
 }
 
-// Mekân türleri ve hangi zorlukta açıldıkları. Yeni tür ilk açıldığı bölümde kendi en kolay haliyle gelir.
-const ARCH = { column: 0, row: 0.03, alley: 0.07, angled: 0.12, station: 0.15, parallel: 0.18, maze: 0.22, driveway: 0.26, deadend: 0.3, garage: 0.33, loading: 0.4, mixed: 0.48 };
-// Yerel zorluk türün ilk geldiği bölümden sayılır: ilk gelişte 0, sonra 0,85'e kadar 1'e çıkar
+// Yerel zorluk türün ilk geldiği bölümden sayılır: ilk gelişte kolay, sonra 0,85'e kadar 1'e çıkar.
+// Geç gelen türler de en fazla 0,3'lük avansla başlar (180. bölümde bebek bölümü çıkmasın).
 const FIRSTD = {};
 const localD = (arch, d) => {
-  if (FIRSTD[arch] == null) for (let i = FIRST; i <= 400; i++) if (archOf(i) === arch) { FIRSTD[arch] = difficulty(i); break; }
-  const o = FIRSTD[arch] ?? ARCH[arch]; return clamp((d - o) / (0.85 - o));
+  if (FIRSTD[arch] == null) for (let i = FIRST; i <= 400; i++) if (archOf(i) === arch) { FIRSTD[arch] = Math.min(0.3, difficulty(i)); break; }
+  const o = FIRSTD[arch] ?? 0; return clamp((d - o) / (0.85 - o));
 };
 
-const SEQ = new Map();
+// Mekân dizisi: bölgenin havuzundan, son 6 bölümde çıkmamış ve en az kullanılmış olanlardan seçilir
+const SEQ = [], USED = {};
 export function archOf(n) {
-  if (SEQ.has(n)) return SEQ.get(n);
-  const used = new Set(); let prev = null, prev2 = null;
-  for (let i = FIRST; i <= n; i++) {
-    let a = SEQ.get(i);
-    if (!a) {
-      const d = difficulty(i), open = Object.keys(ARCH).filter(k => d >= ARCH[k]);
-      a = open.find(k => !used.has(k));
-      if (!a) { const r = rng(i * 131 + 7), recent = [prev, prev2, SEQ.get(i - 3), SEQ.get(i - 4)], pool = open.filter(k => !recent.includes(k)), o = pool.length ? pool : open; a = o[Math.floor(r() * o.length)]; }
-      SEQ.set(i, a);
-    }
-    used.add(a); prev2 = prev; prev = a;
+  for (let i = FIRST + SEQ.length; i <= n; i++) {
+    const pool = THEMES[themeOf(i)].arch, recent = SEQ.slice(-Math.min(6, pool.length - 1));
+    let c = pool.filter(a => !recent.includes(a)); if (i < 20) c = c.filter(a => EASY.has(a));
+    const min = Math.min(...c.map(a => USED[a] ?? 0)); c = c.filter(a => (USED[a] ?? 0) <= min + 1);
+    const a = c[Math.floor(rng(i * 131 + 7)() * c.length)]; SEQ.push(a); USED[a] = (USED[a] ?? 0) + 1;
   }
-  return SEQ.get(n);
+  return SEQ[n - FIRST];
 }
+const EASY = new Set(['column', 'row', 'angled', 'zigzag', 'ferry', 'circle', 'roundabout', 'campsite']);
 
 const NAMES = {
   column: ['Fırın Önü', 'Hastane', 'Spor Salonu', 'Kütüphane', 'Belediye', 'Pazar Yeri', 'Okul Önü', 'Sinema'],
@@ -60,11 +57,11 @@ const NAMES = {
   loading: ['Yükleme Alanı', 'Lojistik Depo', 'Hal', 'Kargo Merkezi', 'Liman Deposu'],
   mixed: ['Karışık Otopark', 'Hastane Önü', 'Belediye Otoparkı', 'Çarşı Arkası', 'Stadyum Yanı'],
 };
-const AREA = ['Çamlık', 'Moda', 'Yeni Mahalle', 'Göl Kenarı', 'Eski Çarşı', 'Bağlar', 'Sahil', 'Yokuş', 'Merkez', 'Kavaklı', 'Değirmen', 'Bayır', 'Fener', 'Lale', 'Çınar'];
+Object.assign(NAMES, PLACE_NAMES);
 function nameOf(n, arch) {
   let k = 0; for (let i = FIRST; i < n; i++) if (archOf(i) === arch) k++;
-  const base = NAMES[arch], b = base[k % base.length], round = Math.floor(k / base.length);
-  return round === 0 ? b : `${AREA[(k * 7 + arch.length) % AREA.length]} ${b}`;
+  const base = NAMES[arch], area = THEMES[themeOf(n)].area;
+  return k < base.length ? base[k] : `${area[(k * 7 + n) % area.length]} ${base[k % base.length]}`;
 }
 const DIRTXT = { any: 'İleri ya da geri, nasıl istersen gir.', forward: 'Burnunla gir.', reverse: 'Geri geri gir: burun dışarı baksın.' };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -296,7 +293,7 @@ const BUILD = {
   maze(k, L, dl, d, r) {
     const { w, h } = spotSize(dl), A = R(lerp(232, 176, dl)), E = R(lerp(182, 146, dl)), step = w + 2, T = 28, entry = 220;
     const G = dl < 0.45 ? 2 : 3, bandH = 2 * h + A, cnt = Math.floor((720 - 2 * E) / step), x0 = 360 - ((cnt - 1) * step) / 2;
-    L.ground = 'concrete'; L.h = R(30 + G * (bandH + T) + entry); L._lane = [E + 30, 720 - E - 30];
+    if (L.ground === 'asphalt') L.ground = 'concrete'; L.h = R(30 + G * (bandH + T) + entry); L._lane = [E + 30, 720 - E - 30];
     k.wall(360, 15, 720, 30, 'concrete');
     let y = 30, gapLeft = r() < 0.5; const bands = [];
     for (let g = 0; g < G; g++) { bands.push(y); y += bandH + T; }
@@ -343,7 +340,7 @@ const BUILD = {
 
   // Yükleme alanı: rampaya yanaşmış kamyonların arasına geri geri
   loading(k, L, dl, d, r) {
-    L.h = 1180; L.ground = 'concrete';
+    L.h = 1180; if (L.ground === 'asphalt') L.ground = 'concrete';
     const step = R(lerp(112, 84, dl)), n = Math.floor(640 / step), x0 = 360 - ((n - 1) * step) / 2, dy = 190, { w } = spotSize(dl);
     k.building(360, 90, 720, 180, 'flat', { sign: 'DEPO' });
     const ti = 1 + Math.floor(r() * (n - 2)), dir = dl < 0.12 ? 'any' : 'reverse', e = new Set();
@@ -384,6 +381,8 @@ const BUILD = {
   },
 };
 
+Object.assign(BUILD, makePlaces({ spotSize, dirFor, empties, pick }));
+
 // ---------- karıştırıcılar: her bölüme 0-3 ek zorluk (yol çalışması, yola park etmiş araba, ters başlangıç)
 function freeBox(L, b, pad = 8) {
   const B = { ...b, w: b.w + pad * 2, h: b.h + pad * 2 };
@@ -392,6 +391,7 @@ function freeBox(L, b, pad = 8) {
   for (const l of L.lines) if (obbOverlap(B, l)) return false;
   for (const t of L.paint) if (t.type === 'text' && obbOverlap(B, { x: t.x, y: t.y, w: t.text.length * 5.4 * t.s + 10, h: 9.4 * t.s + 10, a: 0 })) return false;
   for (const o of L._haz ?? []) if (Math.hypot(o.x - b.x, o.y - b.y) < 170) return false;
+  for (const g of L.goals ?? []) if (obbOverlap(B, { ...g, w: g.w + 16, h: g.h + 16 })) return false;
   return !obbOverlap(B, { ...L.spot, w: L.spot.w + 40, h: L.spot.h + 40 });
 }
 function samplePoint(L, r, ok) {
@@ -399,12 +399,13 @@ function samplePoint(L, r, ok) {
   for (let i = 0; i < 60; i++) {
     const u = 0.3 + r() * 0.45, x = s.x + (t.x - s.x) * u + (r() - 0.5) * 180, y = s.y + (t.y - s.y) * u + (r() - 0.5) * 180;
     if (Math.hypot(x - s.x, y - s.y) < 300 || Math.hypot(x - t.x, y - t.y) < 170) continue;
+    if (x < 0 || y < 0 || x > L.w || y > L.h) continue;
     if (L._lane && (x < L._lane[0] || x > L._lane[1])) continue;
     const res = ok(x, y); if (res) return res;
   }
   return null;
 }
-const NO_MOD = new Set(['alley', 'driveway']);
+const NO_MOD = new Set(['alley', 'driveway', 'ferry', 'barrels', 'spiral', 'containers']);
 function modify(L, arch, d, r, ultra = 0) {
   const mods = [];
   if (d < 0.1 || NO_MOD.has(arch)) return mods;
@@ -426,7 +427,7 @@ function modify(L, arch, d, r, ultra = 0) {
   const nh = L.obstacles.filter(o => o.hazard).length;
   if (nh) mods.push(nh > 1 ? 'İki araba yola park etmiş.' : 'Biri yola park etmiş.');
   delete L._haz; delete L._lane;
-  if (d > 0.25 && r() < 0.22 && ['row', 'maze', 'station', 'mixed', 'column', 'garage'].includes(arch)) {
+  if (d > 0.25 && L.mode !== 'exit' && r() < 0.22 && ['row', 'maze', 'station', 'mixed', 'column', 'garage'].includes(arch)) {
     const s = { ...L.start, a: L.start.a + P }; if (!collides(L, s)) { L.start = s; mods.push('Ters bakıyorsun: önce dön.'); }
   }
   return mods;
@@ -441,7 +442,7 @@ function placeMovers(L, count, r, ultra) {
     const x1 = vert ? cx : cx - (dir * len) / 2, y1 = vert ? cy - (dir * len) / 2 : cy, x2 = vert ? cx : cx + (dir * len) / 2, y2 = vert ? cy + (dir * len) / 2 : cy;
     const a = Math.atan2(x2 - x1, -(y2 - y1));
     let ok = true;
-    for (let k = 0; k <= 1.0001 && ok; k += 25 / len) {
+    for (let i = 0, m = Math.ceil(len / 25), k = 0; i <= m && ok; i++, k = i / m) { // iki uç dahil
       const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
       if (Math.hypot(x - s.x, y - s.y) < 230 || Math.hypot(x - t.x, y - t.y) < 150) ok = false;
       else if (!freeBox(L, { x, y, w: 44, h: 86, a }, 10)) ok = false;
@@ -472,32 +473,65 @@ export function placePickups(L) {
   }
   L.pickups = out; return L;
 }
-// Hava ve saat: yalnızca görüntü (sürüş aynı). Aynı hava art arda gelmez.
-const rawWeather = n => { if (difficulty(n) < 0.05) return ''; let h = Math.imul((n + 7) ^ ((n + 7) >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); const x = ((h ^ (h >>> 16)) >>> 0) / 4294967296; return x < 0.2 ? 'night' : x < 0.34 ? 'rain' : x < 0.44 ? 'snow' : ''; };
-export const weatherOf = n => { const w = rawWeather(n); return w && w === rawWeather(n - 1) ? '' : w; };
+// Hava ve saat: yalnızca görüntü (sürüş aynı); bölgeye uygun olanlardan. Aynı hava art arda gelmez (neon hep gece).
+export const weatherOf = n => {
+  const pick1 = m => { const w = THEMES[themeOf(m)].weather; return w[Math.floor(rng(m * 733 + 29)() * w.length)]; };
+  if (n < 16) return ''; const w = pick1(n); return themeOf(n) !== 'neon' && w && w === pick1(n - 1) ? '' : w;
+};
 
+// ---------- oyun türleri: aynı haritada farklı iş. L.goals sırayla tamamlanan hedeflerdir; sonuncusuna varınca bölüm biter.
+function applyMode(L, mode, dl, r) {
+  if (mode === 'exit') { // park yerinden başla, eski başlangıca var
+    const s = L.start, t = L.spot, a = t.dir === 'reverse' ? t.a + P : t.dir === 'forward' ? t.a : t.a + (r() < 0.7 ? 0 : P);
+    L.lines.push({ x: t.x, y: t.y, w: t.w, h: t.h, a: t.a }); L.start = { x: t.x, y: t.y, a };
+    L.spot = { x: s.x, y: s.y, w: 100, h: 100, a: s.a + P, r: 46, dir: 'any', kind: 'exit' }; L.goals = [L.spot]; return true;
+  }
+  if (mode === 'valet') { // 2-3 araba: diğer yerlerden biri boşaltılıp hedef yapılır
+    const n = dl > 0.45 ? 2 : 1, c = L.bays.filter(b => b.box.w < 80 && Math.hypot(b.box.x - L.start.x, b.box.y - L.start.y) > 230), extra = [];
+    while (extra.length < n && c.length) { const b = c.splice(Math.floor(r() * c.length), 1)[0]; if (b.car) L.obstacles.splice(L.obstacles.indexOf(b.car), 1); extra.push({ ...b.box, dir: 'any' }); }
+    if (!extra.length) return false;
+    L.goals = [L.spot, ...extra].sort((a, b) => Math.hypot(b.x - L.start.x, b.y - L.start.y) - Math.hypot(a.x - L.start.x, a.y - L.start.y)); // uzaktan yakına: park edilen araba yolu kapatmasın
+    L.spot = L.goals[0]; return true;
+  }
+  if (mode === 'delivery') { // yol üstünde durulacak paket noktaları
+    const n = dl > 0.4 ? 2 : 1, stops = [], s = L.start, t = L.spot;
+    for (let i = 0; i < 400 && stops.length < n; i++) {
+      const x = 70 + r() * (L.w - 140), y = 70 + r() * (L.h - 140), z = { x: R(x), y: R(y), w: 84, h: 84, a: 0, r: 34, dir: 'any', kind: 'stop' };
+      if (Math.hypot(x - s.x, y - s.y) < 190 || Math.hypot(x - t.x, y - t.y) < 170 || stops.some(o => Math.hypot(o.x - x, o.y - y) < 230)) continue;
+      if (freeBox(L, z, 2)) stops.push(z);
+    }
+    if (!stops.length) return false;
+    stops.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)); L.goals = [...stops, t]; return true;
+  }
+  return true;
+}
 
 // 200'den sonra: ultra 0→1 (300. bölümde 1). Haritalar kendi en zor hallerinin de ötesine daralır,
 // karıştırıcılar sıklaşır, koridorlarda hareketli trafik çıkar.
 export const ultraOf = n => (n > 200 ? clamp((n - 200) / 100) : 0);
 export function generate(n, salt = 0) {
-  const arch = archOf(n), d = difficulty(n), ultra = ultraOf(n);
+  const arch = archOf(n), theme = themeOf(n), d = difficulty(n), ultra = ultraOf(n);
   const dl = Math.max(0, localD(arch, d) + 0.2 * ultra - 0.05 * Math.max(0, salt - 3)); // ilk 4 tuz aynı zorlukta farklı harita
   const r = rng(n * 1009 + salt * 7919 + 3);
   let hint = [];
-  const L = lv(n, { name: nameOf(n, arch), hint: '', par: 0, seed: n * 977 + salt * 31 }, (k, L) => { hint = BUILD[arch](k, L, dl, d, r); });
+  const L = lv(n, { name: nameOf(n, arch), hint: '', par: 0, theme, seed: n * 977 + salt * 31 }, (k, L) => { hint = BUILD[arch](k, L, dl, d, r); });
+  L.mode = modeOf(n); if (!applyMode(L, L.mode, dl, rng(n * 353 + salt * 23 + 9))) L.mode = 'park';
+  L.goals ??= [L.spot];
   const mods = modify(L, arch, d, rng(n * 613 + salt * 17 + 5), ultra);
-  const nm = n > 180 && !NO_MOD.has(arch) ? placeMovers(L, n > 200 ? 1 + (rng(n * 31 + salt)() < ultra ? 1 : 0) : rng(n * 37 + salt)() < 0.35 ? 1 : 0, rng(n * 4241 + salt * 13 + 11), ultra) : 0;
+  const nm = n > 120 && !NO_MOD.has(arch) ? placeMovers(L, n > 200 ? 1 + (rng(n * 31 + salt)() < ultra ? 1 : 0) : rng(n * 37 + salt)() < 0.35 ? 1 : 0, rng(n * 4241 + salt * 13 + 11), ultra) : 0;
   if (nm) mods.push(nm > 1 ? 'Trafik yoğun: arabalar geçerken bekle.' : 'Trafik var: araba geçerken bekle.');
-  L.hint = [...hint, ...mods].filter(Boolean).join(' ');
-  L.arch = arch; L.d = d; L.dl = dl; L.mods = mods.length; L.ultra = ultra;
-  L.hearts = (n % 10 === 0 && d > 0.5) || d > 0.75 ? 1 : d > 0.3 ? 2 : 3; L.weather = weatherOf(n);
+  L.hint = [MODES[L.mode].tip, ...(L.mode === 'exit' ? [] : hint), ...mods].filter(Boolean).join(' ');
+  L.arch = arch; L.d = d; L.dl = dl; L.mods = mods.length; L.ultra = ultra; delete L.bays;
+  // Tek can yalnızca patron bölümlerinde (her 10.); çok aşamalı işlerde bir can fazla
+  L.hearts = Math.min(3, (n % 10 === 0 && d > 0.5 ? 1 : d > 0.45 ? 2 : 3) + (L.goals.length > 1 ? 1 : 0)); L.weather = weatherOf(n);
   const T = transform(L, r() < 0.5, r() < 0.3), sa = Math.abs(Math.atan2(Math.sin(T.spot.a), Math.cos(T.spot.a)));
-  T.hint = T.hint.replace('{SIDE}', T.spot.x < 360 ? 'Soldaki' : 'Sağdaki').replace('{VDIR}', sa > P / 2 ? 'aşağı' : 'yukarı').replace('{UP}', T.start.y > T.spot.y ? 'yukarı' : 'aşağı');
+  T.hint = T.hint.replace('{SIDE}', T.spot.x < T.w / 2 ? 'Soldaki' : 'Sağdaki').replace('{VDIR}', sa > P / 2 ? 'aşağı' : 'yukarı').replace('{UP}', T.start.y > T.spot.y ? 'yukarı' : 'aşağı');
   return T;
 }
+// Zamana karşı bölümün geri sayımı: 3 yıldız süresinin üstüne pay
+export const limitOf = par => Math.ceil(par * 1.35) + 5;
 
 // Doğrulanmış bölümler (salt ve par tablodan)
 export function generated() {
-  return Object.entries(TABLE).map(([n, [salt, par]]) => Object.assign(generate(+n, salt), { par }));
+  return Object.entries(TABLE).map(([n, [salt, par, rev = 0]]) => { const L = Object.assign(generate(+n, salt), { par, rev }); if (L.mode === 'rush') L.limit = limitOf(par); return L; });
 }

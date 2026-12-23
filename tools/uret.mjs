@@ -1,24 +1,25 @@
 // Bölüm üretici doğrulaması: node tools/uret.mjs [son=200] [işçi=8]
-// Her n için salt 0,1,2... dener; geçerli + çözücüyle çözülebilen ilk haritayı seçer, par'ı çözümden hesaplar,
+// Her n için salt 0,1,2... dener; geçerli + çözücüyle çözülebilen ilk adil haritayı seçer, par'ı çözümden hesaplar,
 // src/gen-table.js'e yazar. Oyun yalnızca bu tablodaki bölümleri yükler.
 import { fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generate, FIRST } from '../src/gen.js';
 import OLD from '../src/gen-table.js';
-import { solve } from '../src/solver.js';
+import { fair, marginOf, MAX_SWITCH } from './adil.mjs';
 import { collides, inSpot, CAR } from '../src/car.js';
 import { obbOverlap, circleObbOverlap, corners } from '../src/geom.js';
 
 export function check(L) {
   if (collides(L, L.start)) return 'başlangıç çarpışıyor';
-  const a = L.spot.dir === 'reverse' ? L.spot.a + Math.PI : L.spot.a, p = { x: L.spot.x, y: L.spot.y, a };
-  if (collides(L, p) || !inSpot(L, p)) return 'hedef dolu';
-  if (inSpot(L, L.start) || Math.hypot(L.start.x - L.spot.x, L.start.y - L.spot.y) < 200) return 'hedef çok yakın';
-  for (const c of L.obstacles) if (c.type === 'car') {
-    if (obbOverlap(c, L.spot)) return 'araba hedefte';
-    for (const o of L.obstacles) if (o !== c && o.r == null && obbOverlap(c, o)) return 'araba ' + o.type + ' ile üst üste';
+  for (const g of L.goals) {
+    const a = g.dir === 'reverse' ? g.a + Math.PI : g.a, S = { ...L, spot: g }, p = { x: g.x, y: g.y, a };
+    if ((!g.r && collides(L, p)) || !inSpot(S, p)) return 'hedef dolu';
+    if (inSpot(S, L.start) || Math.hypot(L.start.x - g.x, L.start.y - g.y) < 180) return 'hedef çok yakın';
+    for (const c of L.obstacles) if (c.type === 'car' && obbOverlap(c, g)) return 'araba hedefte';
   }
+  for (const c of L.obstacles) if (c.type === 'car' || c.type === 'prop')
+    for (const o of L.obstacles) if (o !== c && !(c.type === 'prop' && ['land', 'prop', 'solid'].includes(o.type)) && (o.r == null ? obbOverlap(c, o) : circleObbOverlap(o.x, o.y, o.r, c))) return c.type + ' ile ' + o.type + ' üst üste';
   return null;
 }
 // Kusursuz bir sürücünün çözüm yolundaki en kısa süresi: yön parçaları başına hızlanma/fren profili,
@@ -51,19 +52,24 @@ function clearance(L, path) {
   const cs = path.slice(0, -6).filter((_, i) => i % 2 === 0).map(one).sort((a, b) => a - b);
   return cs[Math.floor(cs.length * 0.1)] ?? 0;
 }
-// 3 yıldız süresi: kolayda tahminin ~2,7 katı, en zorda ~1,45 katı; asla 1,35 katından az değil
-export const parOf = (est, d) => Math.max(Math.ceil(est * (2.7 - 1.4 * d) + 0.5), Math.ceil(est * 1.35));
-// Her n için tuzlar denenir; hedef: zorlukla artan vites değişimi ve azalan boşluk. Tutan ilk tuz, yoksa en yakını.
+// 3 yıldız süresi: kolayda insan payı bırakan yolun ~2,7 katı; en zorda bile 1,6 katından az değil
+export const parOf = (est, d) => Math.max(Math.ceil(est * (2.7 - 1.4 * d) + 0.5), Math.ceil(est * 1.6));
+// YENI=1 verilirse bütün haritalar baştan seçilir (üretici kuralı değiştiğinde). Yoksa eldeki harita adilse aynen kalır (oyuncunun bildiği bölüm değişmez), yalnızca par gerekiyorsa uzar.
+// Değilse tuzlar denenir: yalnızca adil haritalar arasından zorluğa en uygunu seçilir (vites değişimi artar, boşluk azalır).
 function work(n) {
-  let best = null;
-  for (let salt = 0, max = n > 200 ? 16 : 12; salt < max; salt++) {
-    const L = generate(n, salt); if (check(L)) continue;
-    const r = solve(L, { weight: 2, maxNodes: 500000 }); if (!r) continue;
-    const dd = L.d + 0.4 * (L.ultra ?? 0), e = estimate(r.path), minSw = Math.floor(dd * 2.5), cl = clearance(L, r.path), clMax = Math.max(1, 25 + (2 - 25) * dd);
-    const miss = Math.max(0, minSw - e.sw) * 10 + Math.max(0, cl - clMax);
-    const res = { n, salt, par: parOf(e.t, Math.min(1.15, dd)) + Math.ceil(1.5 * (L.movers?.length ?? 0)), arch: L.arch, sw: e.sw, miss: +miss.toFixed(1) };
-    if (!best || miss < best.miss) best = res;
-    if (miss === 0) break;
+  const old = OLD[n]; let best = null;
+  const tryIt = salt => {
+    const L = generate(n, salt); if (check(L)) return null;
+    const f = fair(L); if (!f) return null;
+    const dd = L.d + 0.4 * (L.ultra ?? 0), es = f.paths.map(estimate), e = { t: es.reduce((a, b) => a + b.t + 0.4, -0.4), sw: Math.max(...es.map(q => q.sw)) }, cl = Math.min(...f.paths.map(q => clearance(L, q))), clMax = Math.max(marginOf(L) + 3, 25 + (2 - 25) * dd);
+    const miss = Math.max(0, Math.min(MAX_SWITCH, Math.floor(dd * 2.5)) - e.sw) * 10 + Math.max(0, cl - clMax);
+    return { n, salt, par: parOf(e.t, Math.min(1.15, dd)) + Math.ceil(1.5 * (L.movers?.length ?? 0)), arch: L.arch, sw: e.sw, miss: +miss.toFixed(1), rev: old ? (old[2] ?? 0) + (salt === old[0] && !process.env.YENI ? 0 : 1) : 0 };
+  };
+  if (old && !process.env.YENI) { const k = tryIt(old[0]); if (k) return { ...k, par: Math.max(k.par, old[1]) }; }
+  for (let salt = 0; salt < 24; salt++) {
+    const res = tryIt(salt); if (!res) continue;
+    if (!best || res.miss < best.miss) best = res;
+    if (res.miss === 0 || salt >= 5) break;
   }
   return best ?? { n, salt: -1 };
 }
@@ -73,7 +79,8 @@ if (process.argv[2] === '--worker') {
   process.on('message', n => process.send(work(n)));
 } else if (process.argv[1] === self) {
   const last = +(process.argv[2] || 200), W = +(process.argv[3] || 8), first = +(process.argv[4] || FIRST), todo = [];
-  for (let n = first; n <= last; n++) todo.push(n);
+  const only = process.env.SADECE?.split(',').map(Number); // SADECE=124,138: yalnız bu bölümler
+  for (let n = first; n <= last; n++) if (!only || only.includes(n)) todo.push(n);
   const res = {}, t0 = Date.now(); let busy = 0;
   await new Promise(done => {
     for (let i = 0; i < W; i++) {
@@ -85,9 +92,9 @@ if (process.argv[2] === '--worker') {
   });
   // ilk'ten önceki bölümler eski tablodan aynen korunur (yorumlarıyla)
   const oldTxt = (await import('node:fs')).readFileSync(new URL('../src/gen-table.js', import.meta.url), 'utf8');
-  for (const line of oldTxt.split('\n')) { const m = line.match(/^  (\d+): \[(-?\d+), (\d+)\], \/\/ (\w+)(?: vites:(\d+))?(?: eksik:([\d.]+))?/); if (m && +m[1] < first) res[+m[1]] = { n: +m[1], salt: +m[2], par: +m[3], arch: m[4], sw: +(m[5] ?? 0), miss: +(m[6] ?? 0) }; }
+  for (const line of oldTxt.split('\n')) { const m = line.match(/^  (\d+): \[(-?\d+), (\d+)(?:, (\d+))?\], \/\/ (\w+)(?: vites:(\d+))?(?: eksik:([\d.]+))?/); if (m && (+m[1] < first || (only && !only.includes(+m[1])))) res[+m[1]] = { n: +m[1], salt: +m[2], par: +m[3], rev: +(m[4] ?? 0), arch: m[5], sw: +(m[6] ?? 0), miss: +(m[7] ?? 0) }; }
   const ok = Object.values(res).filter(m => m.salt >= 0).sort((a, b) => a.n - b.n);
-  writeFileSync(new URL('../src/gen-table.js', import.meta.url), '// tools/uret.mjs üretir: bölüm → [salt, par]. Elle düzenleme.\nexport default {\n' + ok.map(m => `  ${m.n}: [${m.salt}, ${m.par}], // ${m.arch} vites:${m.sw}${m.miss ? ' eksik:' + m.miss : ''}`).join('\n') + '\n};\n');
+  writeFileSync(new URL('../src/gen-table.js', import.meta.url), '// tools/uret.mjs üretir: bölüm → [salt, par, harita sürümü]. Elle düzenleme.\nexport default {\n' + ok.map(m => `  ${m.n}: [${m.salt}, ${m.par}${m.rev ? ', ' + m.rev : ''}], // ${m.arch} vites:${m.sw}${m.miss ? ' eksik:' + m.miss : ''}`).join('\n') + '\n};\n');
   const salts = ok.map(m => m.salt), cnt = {}; ok.forEach(m => (cnt[m.arch] = (cnt[m.arch] || 0) + 1));
   console.log('hedefi tutmayan', ok.filter(m => m.miss > 0).length); console.log('tamam', ok.length, '/', last - FIRST + 1, 'salt>0:', salts.filter(s => s > 0).length, cnt, ((Date.now() - t0) / 1000) | 0, 'sn');
 }

@@ -14,3 +14,6 @@ export function saveStars(id, stars) {
 
 // Bir bölüm, öncekinden en az 1 yıldız alınınca açılır
 export function isUnlocked(p, id) { return id === 1 || (p.stars[id - 1] ?? 0) > 0; }
+
+// Kesintisiz açılmış en yüksek bölüm (ana menüdeki "sıradaki bölüm" ile aynı kural)
+export function highestUnlocked(p = loadProgress(), max = 300) { let n = 1; while (n < max && isUnlocked(p, n + 1)) n++; return n; }

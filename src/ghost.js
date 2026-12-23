@@ -2,15 +2,16 @@
 // yarı saydam bir araba olarak aynı zamanda oynatılır.
 const KEY = id => `park-ustasi.hayalet.${id}`, HZ = 10;
 
-export function saveGhost(id, rec, time) {
-  const old = loadGhost(id); if (old && old.time <= time) return false;
+// rev: harita sürümü; bölümün haritası değiştiyse eski hayalet duvarlardan geçerdi, yok sayılır
+export function saveGhost(id, rec, time, rev = 0) {
+  const old = loadGhost(id, rev); if (old && old.time <= time) return false;
   const f = []; let next = 0;
   for (const s of rec) if (s.t >= next) { f.push([Math.round(s.x), Math.round(s.y), Math.round(s.a * 1000) / 1000]); next += 1 / HZ; }
   const last = rec[rec.length - 1]; f.push([Math.round(last.x), Math.round(last.y), Math.round(last.a * 1000) / 1000]);
-  try { localStorage.setItem(KEY(id), JSON.stringify({ time: Math.round(time * 100) / 100, f })); } catch { return false; }
+  try { localStorage.setItem(KEY(id), JSON.stringify({ time: Math.round(time * 100) / 100, f, ...(rev && { rev }) })); } catch { return false; }
   return true;
 }
-export function loadGhost(id) { try { return JSON.parse(localStorage.getItem(KEY(id)) || 'null'); } catch { return null; } }
+export function loadGhost(id, rev = 0) { try { const g = JSON.parse(localStorage.getItem(KEY(id)) || 'null'); return g && (g.rev ?? 0) === rev ? g : null; } catch { return null; } }
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 // t anındaki hayalet pozu (bitişten sonra yerinde durur)
 export function ghostPose(g, t) {

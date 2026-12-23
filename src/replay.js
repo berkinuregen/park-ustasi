@@ -10,7 +10,7 @@ const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 // Oyun döngüsünden çağrılır: tek kare
 export function snap(s) {
   const c = s.car;
-  return { t: s.time, x: c.x, y: c.y, a: c.a, v: c.v, st: c.steer, br: s.braking ? 1 : 0, fl: s.flash > 0 ? 1 : 0, h: s.hits, pp: s.parkProgress, sf: s.sensor?.frontL ?? 0, sr: s.sensor?.rearL ?? 0, mt: s.mt?.slice(), pk: s.got?.slice() };
+  return { t: s.time, x: c.x, y: c.y, a: c.a, v: c.v, st: c.steer, br: s.braking ? 1 : 0, fl: s.flash > 0 ? 1 : 0, h: s.hits, pp: s.parkProgress, sf: s.sensor?.frontL ?? 0, sr: s.sensor?.rearL ?? 0, sg: s.stage ?? 0, mt: s.mt?.slice(), pk: s.got?.slice() };
 }
 
 function rng(seed) { let x = seed >>> 0 || 1; return () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296); }
@@ -32,9 +32,9 @@ export class ReplaySim {
     }
     for (const p of this.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2; }
     this.sparks = this.sparks.filter(p => p.life > 0);
-    const a = R[this.i], b = R[Math.min(R.length - 1, this.i + 1)], u = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 0;
+    const a = R[this.i], b = R[Math.min(R.length - 1, this.i + 1)], u = b.t > a.t && a.sg === b.sg ? Math.min(1, (t - a.t) / (b.t - a.t)) : 0;
     const car = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, a: a.a + turn(a.a, b.a) * u, v: a.v + (b.v - a.v) * u, steer: a.st };
-    return { car, time: t, braking: !!a.br, flash: a.fl ? 1 : 0, hits: a.h, parkProgress: a.pp, sensor: { frontL: a.sf, rearL: a.sr }, skids: this.skids, sparks: this.sparks, mt: a.mt, got: a.pk ?? [] };
+    return { car, stage: a.sg ?? 0, time: t, braking: !!a.br, flash: a.fl ? 1 : 0, hits: a.h, parkProgress: a.pp, sensor: { frontL: a.sf, rearL: a.sr }, skids: this.skids, sparks: this.sparks, mt: a.mt, got: a.pk ?? [] };
   }
 }
 
@@ -78,7 +78,7 @@ export function recordVideo(level, rec, result, onProgress) {
       g.fillStyle = '#15181c'; g.fillRect(0, 0, VW, TOP); g.fillStyle = '#2c323a'; g.fillRect(0, TOP - 6, VW, 6);
       text(g, `${level.id}. ${level.name}`, 30, 64, 52, '#ffffff');
       text(g, `${st.time.toFixed(1)} sn`, VW - 30, 64, 44, '#ffd34d', 'right');
-      for (let i = 0; i < 3; i++) glyph(g, HEART, 32 + i * 40, 80, 4, i < 3 - st.hits ? '#ff4d5a' : '#4a4f57');
+      for (let i = 0; i < (level.maxHits ?? 3); i++) glyph(g, HEART, 32 + i * 40, 80, 4, i < (level.maxHits ?? 3) - st.hits ? '#ff4d5a' : '#4a4f57');
       g.fillStyle = (Math.floor(el * 2) & 1) ? '#ff3b30' : '#a32620'; g.fillRect(VW - 172, 84, 14, 14);
       text(g, 'TEKRAR', VW - 30, 100, 30, '#ffffff', 'right');
       // alt bant: imza
@@ -91,9 +91,9 @@ export function recordVideo(level, rec, result, onProgress) {
         g.fillStyle = `rgba(10,12,15,${0.55 * k})`; g.fillRect(0, TOP, VW, VH - TOP - BOTTOM);
         const sc = 1 + (1 - k) * 1.5;
         g.save(); g.translate(VW / 2, VH * 0.42); g.scale(sc, sc);
-        text(g, result.ok ? (result.perfect ? 'MÜKEMMEL!' : 'PARK!') : 'KAZA!', 0, 0, result.perfect ? 112 : 150, result.perfect ? '#ffd34d' : result.ok ? '#5cf08f' : '#ff4d5a', 'center'); g.restore();
+        text(g, result.ok ? (result.perfect ? 'MÜKEMMEL!' : level.mode === 'exit' ? 'ÇIKTIN!' : 'PARK!') : result.why === 'time' ? 'SÜRE!' : 'KAZA!', 0, 0, result.perfect ? 112 : 150, result.perfect ? '#ffd34d' : result.ok ? '#5cf08f' : '#ff4d5a', 'center'); g.restore();
         if (result.ok) for (let i = 0; i < 3; i++) if (el - sim.duration > 0.3 + i * 0.2) glyph(g, STAR, VW / 2 - 150 + i * 110, VH * 0.47, 10, i < result.stars ? '#ffd34d' : '#4a4f57');
-        text(g, result.ok ? `${result.time.toFixed(1)} sn · ${result.hits ? result.hits + ' çarpma' : 'hiç çarpmadan'}` : '3 kez çarptı', VW / 2, VH * 0.6, 44, '#ffffff', 'center');
+        text(g, result.ok ? `${result.time.toFixed(1)} sn · ${result.hits ? result.hits + ' çarpma' : 'hiç çarpmadan'}` : result.why === 'time' ? 'süre bitti' : `${result.hits} kez çarptı`, VW / 2, VH * 0.6, 44, '#ffffff', 'center');
       }
       onProgress?.(Math.min(1, el / total));
       if (el < total) requestAnimationFrame(draw); else mr.stop();

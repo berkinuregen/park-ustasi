@@ -203,3 +203,75 @@ canvas.gstage { position: static; width: 300px; height: 300px; image-rendering: 
 .daily.done { background: #8f887a; box-shadow: inset 0 -6px 0 #6d675b, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink); }
 .mini { font-size: 20px; color: #c9d1d9; background: #2a3038; padding: 6px 12px 4px; box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink); }
 .pk { color: var(--gold); display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 18px; white-space: nowrap; text-shadow: 2px 2px 0 var(--ink); }
+
+/* ana menü düzeni: günün bölümü + kupa yan yana, altta dört simgeli düğme */
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(86vw, 340px); }
+.duo .daily { width: auto; font-size: 25px; position: relative; gap: 3px; white-space: nowrap; }
+.duo .daily .sub { font-size: 18px; }
+.cup-btn { background: #3f7fe0; color: #fff; text-shadow: 2px 2px 0 #1d4a96;
+  box-shadow: inset 0 -6px 0 #1d4a96, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 8px 0 0 #0006; }
+.cup-btn .sub { opacity: 1; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: min(86vw, 340px); }
+.tiles .garage-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 0 9px; font-size: 20px; white-space: nowrap; }
+.tiles .tic { height: 32px; display: grid; place-items: center; }
+.ach-btn { background: #f08a24; text-shadow: 2px 2px 0 #9c5209; box-shadow: inset 0 -5px 0 #b8640f, inset 0 3px 0 #ffc07a, 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 8px 0 0 #0006; }
+
+/* kaydırılan listeler (html touch-action:none olduğu için pan-y şart) */
+.scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 6px 8px 14px; scrollbar-width: thin; scrollbar-color: #5d6570 #15181c; }
+.sheet { gap: 14px; padding: 18px 12px; padding-top: max(18px, env(safe-area-inset-top)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.sheet .gtitle, .sheet .btns { flex: none; }
+
+/* başarımlar */
+.mi-list.scroll { width: min(96vw, 420px); }
+.mi.ach { flex: none; grid-template-columns: 36px 1fr auto; gap: 5px 12px; }
+.mi.ach .aic { grid-row: 1 / span 3; display: grid; place-items: center; }
+.mi.ach .t, .mi.ach .d, .mi.ach .pr { grid-column: 2; }
+.mi.ach .d { font-size: 18px; color: #b9c2cc; }
+.mi.ach .pr { display: flex; align-items: center; gap: 8px; }
+.mi.ach .bar { flex: 1; }
+.mi.ach button { grid-column: 3; min-width: 78px; justify-content: center; }
+.mi.got { background: #20252b; }
+.mi.got .t { color: #9aa3ad; }
+
+/* haftalık kupa */
+.cup-sub { font-size: 22px; color: #cfe3ff; text-shadow: 2px 2px 0 var(--ink); }
+.cup-total { display: flex; justify-content: space-between; align-items: center; width: min(90vw, 390px); font-size: 28px; text-shadow: 2px 2px 0 var(--ink); }
+.cup-tiers { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: min(90vw, 390px); }
+.cup-tiers .bar { grid-column: 1 / -1; height: 12px; background: #15181c; box-shadow: 0 0 0 4px var(--ink); }
+.cup-tiers .bar i { display: block; height: 100%; background: var(--gold); }
+.tier { background: #2a3038; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 12px; text-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 8px 0 0 #0006; }
+.tier .p { font-size: 18px; color: #9aa3ad; }
+.tier button { margin-top: 4px; padding: 7px 9px 5px; font-size: 21px; background: var(--paper); color: var(--ink); text-shadow: none; display: flex; align-items: center; gap: 5px;
+  box-shadow: inset 0 -4px 0 var(--paper-lo), 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink); }
+.tier button.ready { background: var(--gold); animation: bob 0.8s steps(2) infinite; }
+.tier button:disabled { opacity: 0.55; }
+.cup-levels { display: flex; flex-direction: column; gap: 14px; width: min(94vw, 406px); }
+.cl { flex: none; display: flex; align-items: center; gap: 12px; padding: 7px 12px 10px; background: var(--paper); color: var(--ink); text-align: left; font-size: 24px;
+  box-shadow: inset 0 -5px 0 var(--paper-lo), 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 8px 0 0 #0006; }
+.cl .no { font-size: 32px; min-width: 18px; text-align: center; }
+.cl .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl small { display: block; font-size: 17px; color: #6b6150; }
+.cl .sc { text-align: right; color: var(--green-lo); }
+@media (max-height: 700px) { .home { gap: 18px; padding: 12px; } .playbtn { padding: 12px 0 10px; } .sheet { gap: 11px; padding-top: 12px; } .sheet .gtitle { font-size: 42px; } .cup-levels { gap: 12px; } .cl { padding: 4px 12px 8px; } .tier { padding: 6px 6px 9px; gap: 2px; } }
+/* kısa ekran: kupadaki 5 bölüm kaydırmadan sığsın */
+@media (max-height: 700px) {
+  .tier { flex-flow: row wrap; justify-content: center; gap: 3px 6px; } .tier svg.ic:first-child { width: 14px; height: 22px; } .tier .p { width: 100%; text-align: center; } .tier button { margin-top: 2px; }
+  .sheet { gap: 8px; padding-bottom: 14px; } .cup-levels { gap: 11px; padding-bottom: 12px; } .cl { font-size: 22px; padding: 3px 12px 7px; } .cl small { font-size: 16px; }
+}
+/* dar ekran: bölüm ızgarası kenardan taşmasın */
+@media (max-width: 389px) { .grid { grid-template-columns: repeat(5, 1fr); width: calc(100vw - 28px); gap: 16px 12px; } }
+
+/* bölgeler ve oyun türleri */
+.district { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 20px; color: #c9d1d9; text-shadow: 2px 2px 0 var(--ink); }
+.district b { font-weight: 400; font-size: 38px; text-shadow: 3px 3px 0 var(--ink); }
+#levels .lvl:not(.locked) { border-top: 5px solid var(--th, #fff); }
+.lvl .md { position: absolute; bottom: 24px; right: 4px; line-height: 0; }
+.intro .tags { flex-wrap: wrap; justify-content: center; }
+.intro .tag.mode { background: #24507f; }
+#time.hurry { color: #ff5a5f; animation: heartBeat 0.5s steps(2) infinite; }
+@media (max-width: 480px) {
+  #hud { padding-left: 10px; padding-right: 10px; gap: 8px; } #hud .right { gap: 9px; } #hud .ic-btn { width: 40px; height: 40px; } #hud .mid { flex: 1; }
+  #hud .row { gap: 7px; font-size: 18px; } #hits { gap: 1px; } #hits svg { width: 12px; height: auto; } #time { min-width: 44px; } .pk { margin-left: 0; font-size: 17px; }
+  #hud .ic-btn.skip { padding: 4px 6px 0; font-size: 18px; }
+}

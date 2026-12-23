@@ -7,6 +7,9 @@ import atlasUrl from './assets/cars.png';
 import { toLocal, corners } from './geom.js';
 import { carBox } from './car.js';
 import { moverPose } from './gen.js';
+import PROPS from './props.json';
+import propsUrl from './assets/props.png';
+import { makeTerrain, WALK } from './terrain.js';
 import { loadLook, colorOf, recolor, melocarCanvas, glowColor, carById, GOLD } from './garage.js';
 
 export const PX = 4 / 3;
@@ -63,10 +66,25 @@ class Raster {
 
 // ---------- araç görselleri
 const atlas = new Image(); let atlasReady = false; const readyCbs = [];
-atlas.onload = () => { atlasReady = true; readyCbs.splice(0).forEach(f => f()); };
+const propAtlas = new Image(); let toLoad = 2;
+atlas.onload = propAtlas.onload = () => { if (--toLoad === 0) { atlasReady = true; readyCbs.splice(0).forEach(f => f()); } };
+propAtlas.src = propsUrl;
 atlas.src = atlasUrl; // Vite içerik hash'li ad verir: atlas değişince eski önbellek kullanılmaz
 export const onArtReady = f => (atlasReady ? f() : readyCbs.push(f));
 const PARKED = Object.keys(SPR).filter(k => k !== 'player' && !k.startsWith('p_'));
+const T = makeTerrain(hash);
+const propCache = new Map();
+function propCanvas(name, shadow) {
+  const key = name + shadow; if (propCache.has(key)) return propCache.get(key);
+  const [x, y, w, h] = PROPS[name], c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(propAtlas, x, y, w, h, 0, 0, w, h);
+  if (shadow) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); }
+  propCache.set(key, c); return c;
+}
+function blitProp(g, o) {
+  const s = propCanvas(o.name, false), sh = propCanvas(o.name, true), x = Math.round(o.x / PX), y = Math.round(o.y / PX), up = o.high ? 9 : 3;
+  g.imageSmoothingEnabled = false;
+  for (const [im, dx, dy, al] of [[sh, up, up + 1, 0.33], [s, 0, 0, 1]]) { g.save(); g.globalAlpha = al; g.translate(x + dx, y + dy); g.rotate(o.a); g.drawImage(im, -Math.floor(s.width / 2), -Math.floor(s.height / 2)); g.restore(); }
+}
 const spriteCache = new Map();
 let look = loadLook();
 // Garajda seçim değişince oyuncu sprite'larını yeniden üret
@@ -171,11 +189,12 @@ function paintLines(R, b) {
 function paintSidewalk(R, o) {
   R.obb(o, (lx, ly, x, y) => {
     const e = Math.min(o.w / 2 - Math.abs(lx), o.h / 2 - Math.abs(ly));
-    if (e < 3) return C.curb; if (e < 5) return C.curbShade;
+    const [wk, wl, gr, cu, cs] = R.walk ?? [C.walk, C.walkLight, C.grout, C.curb, C.curbShade];
+    if (e < 3) return cu; if (e < 5) return cs;
     const gx = ((lx + o.w / 2) % 32 + 32) % 32, gy = ((ly + o.h / 2) % 32 + 32) % 32;
-    if (gx < 1.4 || gy < 1.4) return C.grout;
-    if (gx < 3 || gy < 3) return C.walkLight;
-    return hash(x, y, 5) < 0.06 ? C.grout : C.walk;
+    if (gx < 1.4 || gy < 1.4) return gr;
+    if (gx < 3 || gy < 3) return wl;
+    return hash(x, y, 5) < 0.06 ? gr : wk;
   });
 }
 
@@ -307,11 +326,12 @@ function shadowBox(R, o, off = 7, f = 0.38) { R.obb({ ...o, x: o.x + off, y: o.y
 const ROOF = {
   market: ['#b9bcc2', '#a8abb1', '#cfd2d7'], mall: ['#a3afbb', '#929eaa', '#bcc6d0'], office: ['#8f98a3', '#7f8893', '#a7afb8'], flat: ['#9a9da3', '#8a8d93', '#b0b3b8'],
   shop: ['#c9b48f', '#b8a37f', '#dcc9a6'], shop2: ['#a8b8a0', '#97a790', '#bccbb4'], brick: ['#6b5f57', '#5e534c', '#7f736a'], brick2: ['#7a6a5c', '#6c5d50', '#8e7d6e'],
+  barn: ['#a83a2e', '#84291f', '#c4564a'], adobe: ['#d8a868', '#c09050', '#ecc388'], neon: ['#2a2745', '#201d38', '#3d3862'], neon2: ['#1f2f45', '#172438', '#2f4664'], neon3: ['#3a2140', '#2c1832', '#54305c'],
   house: ['#b5553c', '#94402c', '#c96a4f'], house2: ['#8e5a45', '#704434', '#a66d56'],
 };
 const SIGN = { market: '#c8372d', mall: '#2f6fd6', office: '#2c5aa0', shop: '#b5651d' };
 function paintBuilding(R, o) {
-  const [base, dark, light] = ROOF[o.style] ?? ROOF.flat, pitched = o.style.startsWith('house');
+  const [base, dark, light] = ROOF[o.style] ?? ROOF.flat, pitched = o.style.startsWith('house') || o.style === 'barn';
   shadowBox(R, o, 9, 0.42);
   R.obb(o, (lx, ly, x, y) => {
     const ex = o.w / 2 - Math.abs(lx), ey = o.h / 2 - Math.abs(ly), e = Math.min(ex, ey), n = hash(x, y, 51);
@@ -562,11 +582,11 @@ function paintWeatherGround(R, level) {
       for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) { const q = (x / rx) ** 2 + (y / ry) ** 2; if (q < 1) R.mix(Math.round(cx + x), Math.round(cy + y), q > 0.7 ? '#6d86a3' : '#3d5470', 0.5); }
     }
   }
-  if (level.weather === 'snow') for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) { const n = hash(x, y, 404); R.mix(x, y, n < 0.08 ? '#c9d2dc' : n > 0.96 ? '#ffffff' : '#e4eaf0', 0.62); }
+  if (level.weather === 'snow') for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) { const n = hash(x, y, 404); R.mix(x, y, n < 0.08 ? '#c9d2dc' : n > 0.96 ? '#ffffff' : '#e4eaf0', level.theme === 'snow' ? 0.22 : 0.62); }
 }
 function paintWeatherTop(R, level) {
   if (level.weather !== 'snow') return;
-  for (const o of level.obstacles) if (o.type === 'building' || o.type === 'wall' || o.type === 'booth' || o.type === 'shelter' || o.type === 'pump')
+  for (const o of level.obstacles) if (o.type === 'building' || o.type === 'container' || o.type === 'wall' || o.type === 'booth' || o.type === 'shelter' || o.type === 'pump')
     R.obb(o, (lx, ly, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 77) < 0.75 ? 0.5 : 0.25); return null; });
   for (const o of level.deco) if (o.type === 'tree') R.disc(o.x - 3, o.y - 3, o.r * 0.7, (d, dx, dy, x, y) => { R.mix(x, y, '#f4f7fb', hash(x, y, 78) < 0.6 ? 0.6 : 0.2); return null; });
 }
@@ -578,27 +598,50 @@ function nightMask(level, W, H) {
   const disc = (x, y, rad, a) => { g.globalAlpha = a; g.beginPath(); g.arc(Math.round(x / PX), Math.round(y / PX), Math.round(rad / PX), 0, 7); g.fill(); };
   for (const o of level.deco) if (o.type === 'light') { disc(o.x, o.y, o.r * 1.5, 0.3); disc(o.x, o.y, o.r * 1.1, 0.35); disc(o.x, o.y, o.r * 0.6, 0.4); }
   for (const o of level.obstacles) if (o.type === 'building' && o.sign) disc(o.x, o.y + o.h / 2, 90, 0.35);
-  const s = level.spot; g.globalAlpha = 0.55; g.save(); g.translate(s.x / PX, s.y / PX); g.rotate(s.a); g.fillRect(-s.w / 2 / PX - 3, -s.h / 2 / PX - 3, s.w / PX + 6, s.h / PX + 6); g.restore();
+  for (const o of level.deco) if (o.type === 'fire') { disc(o.x, o.y, 90, 0.35); disc(o.x, o.y, 50, 0.4); }
+  for (const s of level.goals ?? [level.spot]) { g.globalAlpha = 0.55; g.save(); g.translate(s.x / PX, s.y / PX); g.rotate(s.a); g.fillRect(-s.w / 2 / PX - 3, -s.h / 2 / PX - 3, s.w / PX + 6, s.h / PX + 6); g.restore(); }
   return c;
 }
 
-const artCache = new Map();
+// Neon bölge: binaların çevresinde parlayan şeritler (gece maskesinin üstüne çizilir)
+const NEON = ['#ff4fa3', '#33e0ff', '#c56bff', '#ffd34d', '#5cf08f'];
+function neonGlow(level, W, H) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  level.obstacles.forEach((o, i) => {
+    if (!['building', 'round', 'pump'].includes(o.type)) return;
+    g.strokeStyle = NEON[Math.floor(hash(i, Math.round(o.x), 5) * NEON.length)];
+    for (const [lw, al] of [[9, 0.1], [5, 0.2], [1, 1]]) { g.lineWidth = lw; g.globalAlpha = al; g.beginPath(); if (o.r) g.arc(Math.round(o.x / PX), Math.round(o.y / PX), o.r / PX - 6, 0, 7); else { const x = Math.round((o.x - o.w / 2) / PX) + 6.5, y = Math.round((o.y - o.h / 2) / PX) + 6.5; g.rect(x, y, Math.round(o.w / PX) - 13, Math.round(o.h / PX) - 13); } g.stroke(); }
+  });
+  return c;
+}
+// Suda yanıp sönen pırıltılar
+function glints(level) {
+  const out = [], r = rng(level.id * 17 + 5);
+  for (const o of level.obstacles) { const f = o.type === 'round' && o.kind === 'fountain'; if (o.mat !== 'water' && !f) continue; const w = f ? o.r : o.w - 24, h = f ? o.r : o.h - 24; if (w < 6 || h < 6) continue; for (let i = 0, n = Math.min(40, Math.ceil((w * h) / 2600)); i < n; i++) out.push([Math.round((o.x + (r() - 0.5) * w) / PX), Math.round((o.y + (r() - 0.5) * h) / PX), r() * 6]); }
+  return out;
+}
+
+const artCache = new Map(), spotCache = new WeakMap();
 export function levelArt(level) {
   const key = level.id + (level.weather || '') + (atlasReady ? ':s' : ':n'); if (artCache.has(key)) return artCache.get(key);
   const W = Math.round(level.w / PX), H = Math.round(level.h / PX);
   const R = new Raster(W, H), O = level.obstacles, D = level.deco ?? [], PT = level.paint ?? [];
   const each = (arr, type, f) => { for (const o of arr) if (o.type === type) f(R, o); };
-  if (level.ground === 'concrete') paintConcrete(R); else paintGround(R);
-  each(PT, 'zone', paintZone);
+  R.walk = WALK[level.theme];
+  if (level.ground === 'concrete') paintConcrete(R); else if (!T.ground(R, level.ground)) paintGround(R);
+  each(PT, 'zone', (R, z) => (['lawn', 'deck', 'road'].includes(z.mat) ? T.zone(R, z, level) : paintZone(R, z)));
+  each(PT, 'disc', (R, z) => T.disc(R, z, level));
   if (level.weather) paintWeatherGround(R, level);
   each(D, 'light', paintLight);
   for (const l of level.lines) paintLines(R, l);
   each(PT, 'line', paintLineSeg); each(PT, 'arrow', paintArrow); each(PT, 'zebra', paintZebra); each(PT, 'hatch', paintHatch);
   for (const t of PT) if (t.type === 'text') paintText(R, t.x, t.y, t.text, t.s, PAINT[t.color] ?? PAINT.paint, 0.15);
+  each(O, 'land', T.land); each(O, 'round', T.round);
   each(O, 'sidewalk', paintSidewalk); each(O, 'garden', paintGarden); each(O, 'planter', paintPlanter); each(O, 'hedge', paintHedge);
   each(D, 'tree', paintTree);
   each(O, 'wall', paintWallStyled); each(O, 'pillar', paintPillar); each(O, 'bin', paintBin);
   each(O, 'building', paintBuilding); each(O, 'booth', paintBooth); each(O, 'shelter', paintShelter);
+  each(O, 'container', T.container); each(O, 'fence', T.fence); each(O, 'barrel', T.barrel);
   each(O, 'cone', paintCone); for (const o of O) if (o.type === 'bollard' || o.type === 'lamp' || o.type === 'hydrant') paintRound(R, o);
   each(O, 'pump', paintPump); each(O, 'truck', paintTruck); each(O, 'pallet', paintPallet);
   each(D, 'cart', paintCart); each(D, 'barrier', paintBarrier);
@@ -607,16 +650,23 @@ export function levelArt(level) {
   for (let y = 0; y < H; y++) { R.put(0, y, C.border); R.put(W - 1, y, C.border); }
   const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
   const g = bg.getContext('2d'); g.putImageData(R.img, 0, 0);
-  if (atlasReady) for (const o of O) if (o.type === 'car') blitCar(g, o, parkedName(o));
+  if (atlasReady) {
+    for (const o of O) if (o.type === 'prop') blitProp(g, o);
+    for (const o of D) if (o.type === 'prop' && !o.high) blitProp(g, o);
+    for (const o of O) if (o.type === 'car' && !o.valet) blitCar(g, o, parkedName(o));
+    for (const o of D) if (o.high) blitProp(g, o);
+  }
   const world = document.createElement('canvas'); world.width = W; world.height = H;
-  const art = { bg, W, H, spot: spotArt(level.spot), world, g: world.getContext('2d'), walkers: level.weather === 'rain' || level.weather === 'snow' ? makeWalkers(level).slice(0, 6) : makeWalkers(level),
+  const art = { bg, W, H, world, glow: level.theme === 'neon' ? neonGlow(level, W, H) : null, glints: glints(level), fires: D.filter(o => o.type === 'fire'), g: world.getContext('2d'), walkers: level.weather === 'rain' || level.weather === 'snow' ? makeWalkers(level).slice(0, 6) : makeWalkers(level),
     night: level.weather === 'night' ? nightMask(level, W, H) : null, hazards: O.filter(o => o.hazard), flakes: level.weather === 'rain' || level.weather === 'snow' ? Array.from({ length: 260 }, (_, i) => [hash(i, 1, 9), hash(i, 2, 9), hash(i, 3, 9)]) : null };
   artCache.set(key, art); return art;
 }
 
 // Hedef alan: iç pikseller (yerel koordinatlarıyla), kenar pikselleri, yön oku ve P harfi
 const P_GLYPH = ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'];
+const BOX_GLYPH = ['#######', '#..#..#', '#..#..#', '#######', '#.....#', '#.....#', '#######'], EXIT_GLYPH = ['...#...', '..###..', '.#####.', '#######', '..###..', '..###..', '..###..'];
 function spotArt(s) {
+  if (spotCache.has(s)) return spotCache.get(s);
   const fill = [], edge = [], arrow = [];
   const cs = corners(s), xs = cs.map(c => c[0] / PX), ys = cs.map(c => c[1] / PX);
   const inside = (x, y) => { const [lx, ly] = toLocal(s, (x + 0.5) * PX, (y + 0.5) * PX); return Math.abs(lx) <= s.w / 2 && Math.abs(ly) <= s.h / 2 ? [lx, ly] : null; };
@@ -631,15 +681,18 @@ function spotArt(s) {
     }
   }
   const cx = Math.round(s.x / PX), cy = Math.round(s.y / PX), glyph = [];
-  P_GLYPH.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') glyph.push([cx - 5 + i * 2, cy - 7 + j * 2]); }));
-  return { fill, edge, arrow, glyph };
+  (s.kind === 'stop' ? BOX_GLYPH : s.kind === 'exit' ? EXIT_GLYPH : P_GLYPH).forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') glyph.push([cx - 5 + i * 2, cy - 7 + j * 2]); }));
+  const art = { fill, edge, arrow, glyph }; spotCache.set(s, art); return art;
 }
 
+const valetName = (level, i) => PARKED[(level.id * 7 + i * 13) % PARKED.length];
 // ---------- kare çizimi
 export function drawScene(ctx, level, state, view, t) {
-  const art = levelArt(level), g = art.g, s = art.spot, sp = level.spot;
+  const art = levelArt(level), g = art.g, goals = level.goals ?? [level.spot], sp = goals[Math.min(state.stage ?? 0, goals.length - 1)], s = spotArt(sp);
   g.imageSmoothingEnabled = false;
   g.drawImage(art.bg, 0, 0);
+  g.fillStyle = '#e8fbff'; for (const [x, y, ph] of art.glints) if (Math.sin(t * 1.7 + ph) > 0.55) g.fillRect(x, y, 3, 1);
+  for (const o of art.fires) { const f = Math.floor(t * 8) & 3, x = Math.round(o.x / PX), y = Math.round(o.y / PX); g.fillStyle = '#3b302b'; g.fillRect(x - 7, y - 7, 14, 14); g.fillStyle = '#e0591e'; g.fillRect(x - 5 + (f & 1), y - 5, 9, 10); g.fillStyle = '#ffd34d'; g.fillRect(x - 2, y - 3 + (f >> 1), 5, 5); }
   // hedef alan: adım adım (yumuşak değil) nabız
   g.fillStyle = C.target; g.globalAlpha = Math.round((0.28 + 0.1 * Math.sin(t * 4) + state.parkProgress * 0.3) * 10) / 10;
   for (const [x, y] of s.fill) g.fillRect(x, y, 1, 1);
@@ -672,6 +725,12 @@ export function drawScene(ctx, level, state, view, t) {
     if (f === 0 && !banked) { g.fillStyle = '#ffffff'; g.fillRect(x + wd + 2, y - 11, 2, 2); g.fillRect(x - wd - 4, y + 6, 1, 1); }
     g.globalAlpha = 1;
   });
+  // sıradaki hedefler soluk çerçeveyle belli olsun
+  g.globalAlpha = 0.45; g.fillStyle = '#ffd34d';
+  for (let i = (state.stage ?? 0) + 1; i < goals.length; i++) for (const [x, y] of spotArt(goals[i]).edge) if ((x + y) & 2) g.fillRect(x, y, 1, 1);
+  g.globalAlpha = 1;
+  // vale: park edilmiş müşteri arabaları
+  if (atlasReady && level.valet) level.valet.slice(0, state.stage ?? 0).forEach((v, i) => blitCar(g, v, valetName(level, i)));
   // hareketli trafik
   if (atlasReady && level.movers) level.movers.forEach((m, i) => {
     const p = moverPose(m, state.mt?.[i] ?? m.ph + (state.time ?? 0));
@@ -690,13 +749,14 @@ export function drawScene(ctx, level, state, view, t) {
     for (const [len, wd, al] of [[70, 30, 0.1], [50, 22, 0.1], [30, 16, 0.12]]) { g.globalAlpha = al; g.fillStyle = '#ffe9a8'; g.beginPath(); g.moveTo(-12, -30); g.lineTo(12, -30); g.lineTo(wd, -30 - len); g.lineTo(-wd, -30 - len); g.fill(); }
     g.restore();
   }
+  if (art.glow) { g.globalAlpha = 0.8 + 0.2 * (Math.floor(t * 3) & 1); g.drawImage(art.glow, 0, 0); g.globalAlpha = 1; }
   for (const o of art.hazards) if (Math.floor(t * 2.5) & 1) { // dörtlüler
     g.save(); g.translate(Math.round(o.x / PX), Math.round(o.y / PX)); g.rotate(o.a); g.fillStyle = '#ffb02e';
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(sx * 15 - 1 - (sx < 0 ? 1 : 0), sy * 31 - 1, 3, 3);
     g.globalAlpha = 0.3; for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(sx * 15 - 4, sy * 31 - 4, 8, 8); g.restore();
   }
   // oyuncu
-  const pdef = carById(look.model);
+  const valet = level.mode === 'valet', me = valet ? valetName(level, state.stage ?? 0) : 'player', pdef = valet ? {} : carById(look.model);
   if (atlasReady && state.ghostPose) { // hayalet: en iyi sürüş, yarı saydam ve mavimsi
     const gb = carBox(state.ghostPose), spr = spriteCanvas('player', 'ghost');
     g.save(); g.globalAlpha = 0.42; g.translate(Math.round(gb.x / PX), Math.round(gb.y / PX)); g.rotate(gb.a); g.drawImage(spr, -Math.floor(spr.width / 2), -Math.floor(spr.height / 2)); g.restore();
@@ -705,7 +765,7 @@ export function drawScene(ctx, level, state, view, t) {
     const gl = spriteCanvas('player', 'glow'), x = Math.round(b.x / PX), y = Math.round(b.y / PX);
     g.save(); g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5); g.translate(x, y); g.rotate(b.a); g.drawImage(gl, -Math.floor(gl.width / 2), -Math.floor(gl.height / 2)); g.restore();
   }
-  if (atlasReady) blitCar(g, b, 'player', state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
+  if (atlasReady) blitCar(g, b, me, state.flash > 0 ? 'hurt' : state.braking ? 'brake' : c.v < -1 ? 'reverse' : 'base');
   else { g.save(); g.translate(Math.round(b.x / PX), Math.round(b.y / PX)); g.rotate(b.a); g.fillStyle = '#e63946'; g.fillRect(-16, -32, 32, 64); g.restore(); }
   if (atlasReady && pdef.siren) { // polis tepe lambası: kırmızı/mavi yanıp söner
     const on = Math.floor(t * 6) & 1, x = Math.round(b.x / PX), y = Math.round(b.y / PX);
@@ -741,7 +801,7 @@ export function drawMenuBg(ctx, level, W, H, t, dpr = 1, dim = 0.72) {
   const oy = travel ? -(travel / 2) * (1 - Math.cos(t * 0.08)) : (H - dh) / 2;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art.bg, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh);
-  if (level.weather === 'night') { const n = levelArt(level).night; if (n) ctx.drawImage(n, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh); }
+  if (level.weather === 'night') { const n = art.night; if (n) ctx.drawImage(n, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh); if (art.glow) ctx.drawImage(art.glow, Math.round(ox * dpr) / dpr, Math.round(oy * dpr) / dpr, dw, dh); }
   ctx.fillStyle = `rgba(12,16,22,${dim})`; ctx.fillRect(0, 0, W, H);
 }
 

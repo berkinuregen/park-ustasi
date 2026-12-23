@@ -37,21 +37,41 @@
     <p class="gnote">Yeni görevler her gün gece yarısı gelir.</p>
     <div class="btns"><button id="mi-back" class="primary">Tamam</button></div>
   </section>
+  <section id="achievements" class="panel sheet" hidden>
+    <h2 class="gtitle">Başarımlar</h2>
+    <div class="toprow"><p class="coins" id="ach-coins"></p><p class="gcount" id="ach-count"></p></div>
+    <div id="ach-list" class="mi-list scroll"></div>
+    <div class="btns"><button id="ach-back" class="primary">Tamam</button></div>
+  </section>
+  <section id="cup" class="panel sheet" hidden>
+    <h2 class="gtitle">Haftalık Kupa</h2>
+    <p class="cup-sub" id="cup-sub"></p>
+    <div class="cup-total"><p id="cup-total"></p><p class="coins" id="cup-coins"></p></div>
+    <div id="cup-tiers" class="cup-tiers"></div>
+    <div id="cup-levels" class="cup-levels scroll"></div>
+    <div class="btns"><button id="cup-back" class="primary">Tamam</button></div>
+  </section>
   <section id="home" class="panel home" hidden>
     <div class="logo big"><span class="p">P</span><div><h1>Park Ustası</h1><p>Çokobik Games</p></div></div>
     <div class="toprow"><p class="total" id="total"></p><p class="coins" id="coins"></p></div>
     <button id="h-play" class="playbtn"><span class="pl">OYNA</span><span id="h-next" class="sub"></span></button>
-    <button id="h-daily" class="daily"></button>
+    <div class="duo"><button id="h-daily" class="daily"></button><button id="h-cup" class="daily cup-btn"></button></div>
     <button id="h-levels" class="wide">Bölümler</button>
-    <div class="toprow"><button id="btn-garage" class="garage-btn">Garaj</button><button id="btn-gacha" class="garage-btn gacha-btn">Kapsül</button><button id="btn-missions" class="garage-btn miss-btn">Görevler<span id="miss-badge" class="badge" hidden></span></button></div>
+    <div class="tiles">
+      <button id="btn-garage" class="garage-btn"><span class="tic"></span>Garaj</button>
+      <button id="btn-gacha" class="garage-btn gacha-btn"><span class="tic"></span>Kapsül</button>
+      <button id="btn-missions" class="garage-btn miss-btn"><span class="tic"></span>Görevler<span id="miss-badge" class="badge" hidden></span></button>
+      <button id="btn-ach" class="garage-btn ach-btn"><span class="tic"></span>Başarım<span id="ach-badge" class="badge" hidden></span></button>
+    </div>
     <div id="cheatbar" class="cheatbar" hidden><span>HİLE MODU</span><button id="ch-coins">+1000 coin</button><button id="ch-off">Kapat</button></div>
     <button id="h-music" class="mini"></button>
     <p class="keys">Ok tuşları / WASD ile sür · Boşluk fren · R yeniden başlat</p>
-    <p class="ver">Prototip v0.18 · 300 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
+    <p class="ver">Prototip v0.20 · 300 bölüm<br>Araç çizimleri: <a href="https://minzinn.itch.io/pixelvehicles" target="_blank" rel="noopener">MinZinn</a> (CC BY 4.0)</p>
   </section>
   <section id="menu" class="panel" hidden>
     <h2 class="gtitle">Bölümler</h2>
     <p class="total" id="total2"></p>
+    <div id="district" class="district"></div>
     <div id="levels" class="grid"></div>
     <div class="pager"><button id="pg-prev" class="pg px" aria-label="Önceki"></button><span id="pg-label"></span><button id="pg-next" class="pg px" aria-label="Sonraki"></button></div>
     <div class="btns"><button id="m-home" class="primary">Ana menü</button></div>
@@ -59,7 +79,7 @@
 
   <header id="hud" hidden>
     <button id="btn-menu" class="ic-btn" aria-label="Menü"></button>
-    <div class="mid"><div id="lvlname"></div><div class="row"><span id="hits"></span><span id="time"></span><span id="pk" class="pk" hidden></span></div></div>
+    <div class="mid"><div id="lvlname"></div><div class="row"><span id="hits"></span><span id="time"></span><span id="stage" class="pk" hidden></span><span id="pk" class="pk" hidden></span></div></div>
     <div class="right"><button id="btn-skip" class="ic-btn skip" aria-label="Bölümü atla" hidden>Atla</button><button id="btn-sound" class="ic-btn" aria-label="Ses"></button><button id="btn-restart" class="ic-btn" aria-label="Yeniden başlat"></button></div>
     <div id="hint"></div>
   </header>

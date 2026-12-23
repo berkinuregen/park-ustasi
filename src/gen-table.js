@@ -1,293 +1,293 @@
-// tools/uret.mjs üretir: bölüm → [salt, par]. Elle düzenleme.
+// tools/uret.mjs üretir: bölüm → [salt, par, harita sürümü]. Elle düzenleme.
 export default {
-  11: [1, 12], // column vites:0 eksik:5.9
-  12: [4, 10], // column vites:0 eksik:18.6
-  13: [8, 12], // column vites:0 eksik:11.5
-  14: [1, 10], // row vites:0
-  15: [11, 12], // column vites:0 eksik:20.3
-  16: [11, 10], // column vites:0 eksik:20.3
-  17: [0, 15], // alley vites:0
-  18: [7, 10], // column vites:0 eksik:11.8
-  19: [0, 15], // row vites:0
-  20: [2, 13], // angled vites:1
-  21: [0, 15], // column vites:1
-  22: [0, 11], // alley vites:0
-  23: [0, 12], // row vites:0
-  24: [0, 18], // row vites:2
-  25: [0, 14], // angled vites:1
-  26: [0, 16], // station vites:1
-  27: [0, 14], // alley vites:0
-  28: [1, 12], // column vites:0
-  29: [0, 11], // parallel vites:0
-  30: [0, 24], // maze vites:1
-  31: [0, 11], // station vites:0
-  32: [4, 14], // angled vites:1
-  33: [0, 11], // alley vites:0
-  34: [0, 15], // parallel vites:1
-  35: [4, 12], // column vites:1
-  36: [0, 14], // row vites:0
-  37: [0, 12], // angled vites:1
-  38: [0, 10], // alley vites:0
-  39: [0, 12], // driveway vites:0
-  40: [1, 11], // deadend vites:0
-  41: [0, 25], // row vites:0
-  42: [0, 14], // angled vites:1
-  43: [0, 11], // station vites:0
-  44: [0, 12], // parallel vites:0
-  45: [0, 25], // maze vites:1
-  46: [0, 15], // alley vites:0
-  47: [2, 14], // garage vites:1
-  48: [0, 12], // driveway vites:0
-  49: [0, 14], // parallel vites:1
-  50: [0, 26], // maze vites:2
-  51: [0, 10], // station vites:0
-  52: [0, 10], // garage vites:0
-  53: [1, 12], // deadend vites:0
-  54: [0, 11], // driveway vites:0
-  55: [0, 13], // column vites:1
-  56: [0, 14], // row vites:0
-  57: [0, 15], // loading vites:1
-  58: [3, 13], // angled vites:1
-  59: [3, 15], // station vites:2
-  60: [2, 14], // alley vites:1
-  61: [3, 15], // parallel vites:1
-  62: [2, 24], // maze vites:1
-  63: [0, 17], // driveway vites:3
-  64: [0, 12], // station vites:1
-  65: [1, 13], // angled vites:2
-  66: [3, 10], // deadend vites:0 eksik:10
-  67: [0, 26], // maze vites:2
-  68: [1, 17], // driveway vites:3
-  69: [1, 11], // garage vites:1 eksik:3.8
-  70: [1, 17], // mixed vites:1
-  71: [2, 15], // deadend vites:2
-  72: [0, 17], // loading vites:1
-  73: [0, 17], // driveway vites:3
-  74: [5, 15], // garage vites:1
-  75: [0, 12], // column vites:1
-  76: [0, 18], // row vites:1
-  77: [2, 14], // angled vites:1
-  78: [0, 17], // station vites:1
-  79: [0, 14], // parallel vites:1
-  80: [3, 23], // maze vites:2
-  81: [0, 12], // alley vites:1
-  82: [0, 17], // driveway vites:3
-  83: [0, 17], // station vites:2
-  84: [6, 11], // deadend vites:1
-  85: [2, 24], // maze vites:1
-  86: [3, 13], // parallel vites:1
-  87: [2, 13], // garage vites:1
-  88: [0, 16], // driveway vites:3
-  89: [0, 16], // loading vites:1
-  90: [4, 14], // deadend vites:2
-  91: [9, 19], // maze vites:1
-  92: [1, 11], // mixed vites:1
-  93: [1, 14], // garage vites:1
-  94: [7, 12], // column vites:1
-  95: [1, 20], // row vites:1
-  96: [3, 12], // alley vites:1
-  97: [0, 12], // station vites:1
-  98: [0, 11], // parallel vites:1
-  99: [0, 21], // maze vites:1
-  100: [4, 10], // angled vites:1
-  101: [1, 11], // alley vites:1
-  102: [0, 13], // driveway vites:1
-  103: [0, 12], // parallel vites:1
-  104: [1, 12], // deadend vites:2
-  105: [0, 22], // maze vites:1
-  106: [3, 16], // station vites:2
-  107: [5, 12], // garage vites:1
-  108: [0, 13], // driveway vites:1
-  109: [0, 14], // loading vites:1
-  110: [0, 11], // deadend vites:1
-  111: [3, 23], // maze vites:1
-  112: [0, 11], // mixed vites:1
-  113: [0, 16], // garage vites:2
-  114: [0, 9], // column vites:1
-  115: [4, 13], // row vites:1
-  116: [5, 12], // angled vites:1
-  117: [0, 15], // station vites:1
-  118: [0, 10], // parallel vites:1
-  119: [6, 21], // maze vites:1
-  120: [0, 11], // alley vites:2
-  121: [0, 12], // driveway vites:1
-  122: [1, 13], // station vites:1
-  123: [0, 10], // parallel vites:1
-  124: [2, 14], // deadend vites:2
-  125: [2, 24], // maze vites:3
-  126: [2, 10], // garage vites:2
-  127: [0, 12], // driveway vites:1
-  128: [0, 12], // parallel vites:2
-  129: [0, 14], // loading vites:1
-  130: [2, 13], // deadend vites:2
-  131: [2, 13], // mixed vites:2
-  132: [2, 10], // garage vites:1
-  133: [0, 12], // driveway vites:1
-  134: [0, 13], // column vites:1
-  135: [1, 13], // row vites:1
-  136: [1, 11], // angled vites:2
-  137: [0, 15], // station vites:1
-  138: [0, 11], // parallel vites:1
-  139: [1, 21], // maze vites:2
-  140: [0, 14], // alley vites:0 eksik:10
-  141: [0, 12], // driveway vites:1
-  142: [0, 15], // station vites:1
-  143: [1, 9], // parallel vites:1
-  144: [0, 13], // deadend vites:2
-  145: [4, 19], // maze vites:2
-  146: [1, 9], // garage vites:1
-  147: [0, 11], // driveway vites:1
-  148: [0, 14], // loading vites:1
-  149: [2, 13], // deadend vites:2
-  150: [6, 18], // maze vites:0 eksik:20
-  151: [2, 13], // mixed vites:2
-  152: [0, 11], // garage vites:1
-  153: [5, 10], // column vites:1
-  154: [0, 12], // row vites:2
-  155: [3, 11], // alley vites:1
-  156: [8, 15], // station vites:2
-  157: [0, 10], // parallel vites:2
-  158: [5, 23], // maze vites:2
-  159: [8, 11], // angled vites:2
-  160: [9, 10], // alley vites:1 eksik:10
-  161: [0, 12], // driveway vites:1 eksik:10
-  162: [2, 10], // parallel vites:2
-  163: [1, 12], // deadend vites:2
-  164: [8, 19], // maze vites:2
-  165: [2, 16], // station vites:2
-  166: [5, 11], // garage vites:1 eksik:10
-  167: [11, 14], // driveway vites:3
-  168: [0, 13], // loading vites:1 eksik:10
-  169: [3, 13], // deadend vites:2
-  170: [7, 24], // maze vites:2
-  171: [6, 12], // mixed vites:2
-  172: [7, 8], // garage vites:1 eksik:10
-  173: [8, 9], // column vites:1 eksik:10
-  174: [4, 14], // row vites:1 eksik:10
-  175: [5, 10], // alley vites:1 eksik:10
-  176: [5, 12], // station vites:2
-  177: [0, 12], // parallel vites:3
-  178: [7, 21], // maze vites:2
-  179: [6, 11], // angled vites:2
-  180: [0, 11], // driveway vites:1 eksik:10
-  181: [10, 14], // station vites:2
-  182: [0, 11], // parallel vites:2
-  183: [0, 12], // deadend vites:2
-  184: [7, 19], // maze vites:2
-  185: [6, 11], // garage vites:1 eksik:10
-  186: [0, 10], // driveway vites:1 eksik:10
-  187: [0, 13], // parallel vites:4
-  188: [10, 14], // loading vites:2
-  189: [7, 11], // deadend vites:2 eksik:6.6
-  190: [8, 9], // mixed vites:2
-  191: [9, 13], // garage vites:3
-  192: [0, 11], // driveway vites:1 eksik:10
-  193: [6, 10], // column vites:1 eksik:10
-  194: [11, 16], // row vites:2
-  195: [3, 9], // angled vites:2
-  196: [9, 12], // station vites:2
-  197: [0, 11], // parallel vites:2
-  198: [6, 18], // maze vites:2
-  199: [6, 10], // alley vites:2
-  200: [0, 11], // driveway vites:1 eksik:10
-  201: [8, 9], // station vites:2
-  202: [7, 10], // parallel vites:2
-  203: [0, 14], // deadend vites:2
-  204: [9, 20], // maze vites:2
-  205: [5, 9], // garage vites:1 eksik:10
-  206: [13, 12], // driveway vites:3
-  207: [0, 12], // parallel vites:2
-  208: [5, 14], // loading vites:2
-  209: [0, 14], // deadend vites:2
-  210: [9, 15], // mixed vites:1 eksik:10
-  211: [7, 10], // garage vites:1 eksik:10
-  212: [8, 14], // column vites:1 eksik:10
-  213: [10, 11], // row vites:2
-  214: [4, 9], // alley vites:1 eksik:10
-  215: [9, 15], // station vites:2
-  216: [2, 9], // parallel vites:3
-  217: [6, 19], // maze vites:2 eksik:0.2
-  218: [1, 11], // angled vites:2
-  219: [4, 9], // alley vites:2
-  220: [15, 12], // driveway vites:3
-  221: [2, 8], // parallel vites:2
-  222: [0, 13], // deadend vites:2
-  223: [9, 17], // maze vites:2
-  224: [8, 9], // station vites:2
-  225: [9, 11], // garage vites:2
-  226: [14, 11], // driveway vites:3
-  227: [13, 14], // loading vites:2 eksik:1.9
-  228: [1, 13], // deadend vites:2 eksik:1.7
-  229: [12, 17], // maze vites:2 eksik:0.6
-  230: [9, 10], // mixed vites:2
-  231: [5, 14], // garage vites:1 eksik:10
-  232: [7, 13], // column vites:1 eksik:10
-  233: [9, 8], // row vites:2
-  234: [0, 13], // alley vites:2
-  235: [11, 15], // station vites:2
-  236: [2, 9], // parallel vites:1 eksik:10
-  237: [15, 19], // maze vites:2
-  238: [15, 8], // angled vites:1 eksik:10
-  239: [9, 13], // alley vites:2 eksik:0.4
-  240: [14, 14], // driveway vites:5
-  241: [5, 10], // parallel vites:2
-  242: [11, 10], // deadend vites:2
-  243: [9, 22], // maze vites:2
-  244: [10, 13], // garage vites:2
-  245: [15, 12], // driveway vites:3
-  246: [4, 12], // parallel vites:5
-  247: [9, 15], // loading vites:2
-  248: [5, 12], // deadend vites:2
-  249: [12, 11], // mixed vites:3
-  250: [10, 13], // garage vites:4
-  251: [14, 12], // driveway vites:3
-  252: [10, 11], // column vites:1 eksik:10
-  253: [8, 13], // row vites:2
-  254: [4, 6], // angled vites:0 eksik:20
-  255: [12, 14], // station vites:2
-  256: [0, 9], // parallel vites:2
-  257: [7, 18], // maze vites:2 eksik:4.2
-  258: [9, 10], // alley vites:1 eksik:10
-  259: [15, 12], // driveway vites:3
-  260: [13, 18], // station vites:4
-  261: [4, 9], // parallel vites:2
-  262: [5, 15], // deadend vites:4
-  263: [10, 16], // maze vites:1 eksik:10
-  264: [8, 11], // garage vites:1 eksik:10
-  265: [15, 11], // driveway vites:3
-  266: [5, 11], // parallel vites:3 eksik:1.3
-  267: [13, 15], // loading vites:2 eksik:10
-  268: [7, 12], // deadend vites:2 eksik:10
-  269: [8, 9], // mixed vites:2 eksik:12.8
-  270: [13, 8], // garage vites:2 eksik:10
-  271: [0, 10], // driveway vites:1 eksik:20
-  272: [9, 11], // column vites:1 eksik:20
-  273: [9, 15], // row vites:2 eksik:11.8
-  274: [8, 12], // angled vites:2 eksik:10
-  275: [12, 14], // station vites:2 eksik:10
-  276: [11, 18], // maze vites:0 eksik:31.3
-  277: [3, 11], // parallel vites:4 eksik:0.9
-  278: [6, 9], // alley vites:2 eksik:10
-  279: [1, 10], // driveway vites:1 eksik:20
-  280: [15, 14], // station vites:2 eksik:10.9
-  281: [11, 14], // deadend vites:4
-  282: [10, 18], // maze vites:2 eksik:11.3
-  283: [2, 12], // parallel vites:2 eksik:12.3
-  284: [10, 13], // garage vites:1 eksik:20
-  285: [1, 9], // driveway vites:1 eksik:20
-  286: [13, 16], // loading vites:2 eksik:10
-  287: [13, 10], // deadend vites:3 eksik:1.3
-  288: [13, 20], // maze vites:2 eksik:10
-  289: [8, 13], // mixed vites:2 eksik:10.9
-  290: [10, 13], // garage vites:2 eksik:10
-  291: [9, 11], // column vites:1 eksik:20
-  292: [10, 8], // row vites:2 eksik:10.4
-  293: [8, 11], // alley vites:0 eksik:30
-  294: [11, 15], // station vites:2 eksik:10
-  295: [2, 12], // parallel vites:5 eksik:0.9
-  296: [13, 20], // maze vites:2 eksik:10
-  297: [6, 8], // angled vites:2 eksik:10.4
-  298: [6, 11], // alley vites:0 eksik:30
-  299: [0, 10], // driveway vites:1 eksik:20
-  300: [1, 10], // parallel vites:2 eksik:10
+  11: [0, 19, 1], // campsite vites:0
+  12: [0, 14, 1], // roundabout vites:1
+  13: [0, 19, 1], // row vites:0
+  14: [0, 14, 1], // circle vites:0
+  15: [3, 29, 1], // angled vites:1
+  16: [1, 28, 1], // zigzag vites:0
+  17: [1, 30, 1], // ferry vites:1
+  18: [0, 11, 1], // campsite vites:0
+  19: [1, 13, 1], // roundabout vites:1
+  20: [2, 19, 1], // row vites:0
+  21: [0, 13, 1], // driveway vites:0
+  22: [2, 24, 1], // circle vites:1
+  23: [0, 28, 1], // zigzag vites:0
+  24: [0, 27, 1], // deadend vites:1
+  25: [0, 12, 1], // courtyard vites:0
+  26: [0, 17, 1], // farmyard vites:2
+  27: [0, 19, 1], // campsite vites:0
+  28: [0, 13, 1], // driveway vites:0
+  29: [0, 26, 1], // circle vites:0
+  30: [0, 28, 1], // zigzag vites:0
+  31: [3, 13, 1], // angled vites:1
+  32: [0, 21, 1], // courtyard vites:0
+  33: [0, 15, 1], // crossroads vites:0
+  34: [0, 19, 1], // deadend vites:1
+  35: [0, 11, 1], // driveway vites:0
+  36: [0, 30, 1], // roundabout vites:2
+  37: [0, 17, 1], // circle vites:0
+  38: [1, 18, 1], // campsite vites:1
+  39: [0, 20, 1], // courtyard vites:0
+  40: [0, 13, 1], // crossroads vites:1
+  41: [7, 26, 1], // ferry vites:0
+  42: [0, 15, 1], // loading vites:0
+  43: [0, 52, 1], // maze vites:2
+  44: [0, 13, 1], // alley vites:0
+  45: [0, 35, 1], // spiral vites:0
+  46: [0, 32, 1], // containers vites:0
+  47: [0, 28, 1], // zigzag vites:0
+  48: [0, 24, 1], // ferry vites:1
+  49: [0, 15, 1], // loading vites:0
+  50: [0, 24, 1], // maze vites:0
+  51: [0, 15, 1], // column vites:0
+  52: [0, 10, 1], // roundabout vites:0
+  53: [0, 20, 1], // courtyard vites:1
+  54: [0, 12, 1], // deadend vites:0
+  55: [0, 35, 1], // campsite vites:2
+  56: [0, 32, 1], // zigzag vites:0
+  57: [0, 19, 1], // driveway vites:3
+  58: [1, 12, 1], // column vites:0 eksik:10
+  59: [0, 14, 1], // circle vites:1
+  60: [0, 23, 1], // courtyard vites:1
+  61: [0, 25, 1], // containers vites:0 eksik:10
+  62: [5, 34, 1], // spiral vites:1
+  63: [0, 17, 1], // barrels vites:1
+  64: [0, 16, 1], // farmyard vites:2
+  65: [0, 28, 1], // maze vites:1
+  66: [0, 17, 1], // loading vites:1
+  67: [0, 37, 1], // courtyard vites:2
+  68: [3, 15, 1], // containers vites:1
+  69: [0, 31, 1], // spiral vites:1
+  70: [2, 28, 1], // barrels vites:1
+  71: [1, 12, 1], // mixed vites:2
+  72: [0, 26, 1], // station vites:2
+  73: [0, 15, 1], // farmyard vites:1
+  74: [0, 35, 1], // row vites:1
+  75: [1, 35, 1], // zigzag vites:2
+  76: [7, 15, 1], // circle vites:1
+  77: [0, 28, 1], // barrels vites:1
+  78: [6, 10, 1], // mixed vites:1
+  79: [0, 25, 1], // station vites:2
+  80: [0, 14, 1], // farmyard vites:1
+  81: [0, 15, 1], // apron vites:1
+  82: [0, 27, 1], // garage vites:2
+  83: [0, 15, 1], // loading vites:1
+  84: [1, 22, 1], // roundabout vites:1
+  85: [2, 26, 1], // maze vites:1
+  86: [0, 92, 1], // spiral vites:2
+  87: [0, 15, 1], // row vites:1
+  88: [0, 14, 1], // apron vites:1
+  89: [0, 30, 1], // garage vites:1
+  90: [0, 14, 1], // loading vites:1
+  91: [3, 14, 1], // parallel vites:1
+  92: [0, 10, 1], // column vites:0 eksik:10
+  93: [0, 34, 1], // station vites:2
+  94: [0, 10, 1], // crossroads vites:1
+  95: [1, 30, 1], // spiral vites:1
+  96: [0, 21, 1], // garage vites:1
+  97: [0, 14, 1], // roundabout vites:1
+  98: [1, 11, 1], // parallel vites:1
+  99: [0, 12, 1], // column vites:0 eksik:10
+  100: [2, 14, 1], // station vites:1
+  101: [0, 21, 1], // angled vites:2
+  102: [0, 13, 1], // ferry vites:1
+  103: [1, 31, 1], // row vites:1
+  104: [0, 13, 1], // campsite vites:1
+  105: [1, 10, 1], // parallel vites:1
+  106: [0, 12, 1], // circle vites:0 eksik:10
+  107: [0, 13, 1], // roundabout vites:1
+  108: [0, 28, 1], // angled vites:1
+  109: [2, 14, 1], // ferry vites:1
+  110: [0, 50, 1], // row vites:2
+  111: [0, 14, 1], // mixed vites:2
+  112: [7, 14, 1], // alley vites:1
+  113: [0, 10, 1], // garage vites:0 eksik:10
+  114: [1, 14, 1], // column vites:1
+  115: [0, 27, 1], // angled vites:3
+  116: [1, 10, 1], // parallel vites:1
+  117: [0, 45, 1], // station vites:2
+  118: [1, 13, 1], // crossroads vites:1
+  119: [3, 12, 1], // alley vites:1
+  120: [2, 30, 2], // garage vites:2
+  121: [0, 12, 1], // driveway vites:1
+  122: [0, 30, 1], // deadend vites:2
+  123: [0, 32, 1], // zigzag vites:1
+  124: [1, 32, 2], // courtyard vites:1
+  125: [4, 13, 1], // column vites:1
+  126: [0, 13, 1], // circle vites:1
+  127: [2, 20, 1], // roundabout vites:2
+  128: [0, 13, 1], // driveway vites:1
+  129: [0, 32, 1], // deadend vites:2
+  130: [7, 29, 1], // zigzag vites:2
+  131: [2, 12, 1], // farmyard vites:1
+  132: [1, 32, 1], // courtyard vites:1
+  133: [2, 16, 1], // campsite vites:1
+  134: [0, 20, 1], // circle vites:1
+  135: [0, 13, 1], // driveway vites:1
+  136: [1, 29, 1], // deadend vites:2
+  137: [6, 30, 1], // zigzag vites:2
+  138: [0, 15, 2], // farmyard vites:1
+  139: [1, 19, 1], // courtyard vites:1
+  140: [5, 10, 2], // campsite vites:2
+  141: [0, 27, 1], // garage vites:2
+  142: [0, 11, 1], // parallel vites:1
+  143: [9, 11, 1], // crossroads vites:1
+  144: [0, 12, 1], // station vites:0 eksik:10
+  145: [0, 30, 1], // maze vites:2
+  146: [1, 18, 1], // column vites:1
+  147: [2, 26, 1], // spiral vites:2
+  148: [0, 33, 1], // garage vites:1
+  149: [0, 11, 1], // parallel vites:1
+  150: [0, 8, 1], // crossroads vites:1 eksik:10
+  151: [2, 22, 1], // alley vites:2
+  152: [0, 13, 1], // containers vites:1
+  153: [2, 23, 1], // ferry vites:1
+  154: [0, 14, 1], // loading vites:1
+  155: [0, 52, 1], // maze vites:2
+  156: [0, 26, 1], // spiral vites:2
+  157: [0, 27, 1], // zigzag vites:2
+  158: [0, 20, 1], // alley vites:2
+  159: [0, 20, 1], // containers vites:3
+  160: [7, 23, 1], // ferry vites:2 eksik:2.3
+  161: [0, 18, 1], // barrels vites:0 eksik:20
+  162: [5, 11, 1], // mixed vites:1 eksik:10
+  163: [2, 15, 1], // row vites:2
+  164: [3, 18, 1], // farmyard vites:2
+  165: [5, 26, 1], // station vites:2
+  166: [2, 11, 1], // campsite vites:2
+  167: [0, 26, 1], // circle vites:2
+  168: [0, 22, 1], // barrels vites:0 eksik:20
+  169: [4, 10, 1], // mixed vites:2
+  170: [8, 35, 1], // row vites:2
+  171: [1, 10, 1], // angled vites:2
+  172: [2, 7, 1], // crossroads vites:1 eksik:10
+  173: [0, 11, 1], // driveway vites:1 eksik:10
+  174: [2, 32, 1], // deadend vites:2
+  175: [6, 12, 1], // roundabout vites:2
+  176: [0, 8, 1], // circle vites:1 eksik:10
+  177: [0, 26, 2], // campsite vites:1 eksik:10
+  178: [0, 13, 1], // angled vites:2
+  179: [3, 12, 1], // crossroads vites:1 eksik:10
+  180: [0, 11, 1], // driveway vites:1 eksik:10
+  181: [5, 21, 1], // containers vites:3
+  182: [0, 23, 1], // loading vites:1 eksik:10
+  183: [5, 20, 1], // maze vites:1 eksik:10
+  184: [4, 29, 1], // barrels vites:2
+  185: [3, 12, 1], // farmyard vites:2
+  186: [0, 74, 1], // spiral vites:2
+  187: [1, 12, 1], // courtyard vites:2
+  188: [6, 20, 1], // containers vites:2
+  189: [0, 33, 1], // loading vites:2
+  190: [7, 35, 1], // maze vites:2
+  191: [0, 31, 1], // apron vites:2
+  192: [5, 6, 1], // garage vites:0 eksik:20
+  193: [5, 41, 1], // row vites:3
+  194: [10, 12, 1], // roundabout vites:2
+  195: [0, 25, 1], // spiral vites:2
+  196: [4, 26, 1], // loading vites:1 eksik:10
+  197: [9, 30, 2], // maze vites:2
+  198: [1, 39, 1], // apron vites:2
+  199: [5, 8, 1], // garage vites:0 eksik:20
+  200: [10, 15, 1], // row vites:2 eksik:1.3
+  201: [10, 30, 1], // station vites:2
+  202: [4, 11, 1], // parallel vites:1 eksik:10
+  203: [5, 20, 1], // column vites:1 eksik:10
+  204: [4, 14, 1], // crossroads vites:1 eksik:10
+  205: [5, 78, 1], // maze vites:2
+  206: [0, 12, 1], // roundabout vites:0 eksik:20
+  207: [3, 13, 2], // courtyard vites:2
+  208: [8, 17, 1], // station vites:2
+  209: [2, 14, 1], // parallel vites:2
+  210: [7, 36, 2], // column vites:2
+  211: [3, 11, 1], // ferry vites:2
+  212: [3, 10, 1], // angled vites:2 eksik:0.8
+  213: [0, 28, 1], // zigzag vites:0 eksik:20
+  214: [6, 11, 2], // circle vites:2
+  215: [8, 29, 1], // row vites:1 eksik:10
+  216: [0, 10, 1], // parallel vites:1 eksik:10
+  217: [2, 29, 3], // campsite vites:2
+  218: [2, 12, 1], // ferry vites:1 eksik:10
+  219: [4, 11, 2], // angled vites:2
+  220: [0, 37, 1], // zigzag vites:3
+  221: [0, 19, 1], // barrels vites:1 eksik:10
+  222: [7, 14, 1], // farmyard vites:3
+  223: [0, 15, 1], // containers vites:1 eksik:10
+  224: [0, 72, 1], // spiral vites:2
+  225: [6, 20, 1], // maze vites:1 eksik:10
+  226: [1, 15, 1], // loading vites:1 eksik:10
+  227: [1, 21, 1], // courtyard vites:2
+  228: [0, 20, 2], // barrels vites:1 eksik:10
+  229: [1, 14, 1], // farmyard vites:2
+  230: [0, 11, 1], // containers vites:0 eksik:20
+  231: [2, 14, 1], // deadend vites:2
+  232: [3, 21, 1], // driveway vites:2
+  233: [6, 13, 1], // column vites:2
+  234: [5, 25, 2], // campsite vites:2
+  235: [7, 34, 1], // zigzag vites:3
+  236: [0, 35, 1], // circle vites:2
+  237: [1, 12, 1], // courtyard vites:2
+  238: [0, 15, 1], // deadend vites:2
+  239: [1, 23, 1], // driveway vites:2
+  240: [7, 12, 1], // column vites:1 eksik:10
+  241: [8, 10, 2], // alley vites:2
+  242: [0, 14, 1], // loading vites:1 eksik:10
+  243: [0, 25, 1], // ferry vites:1 eksik:10
+  244: [0, 22, 1], // spiral vites:0 eksik:20
+  245: [3, 13, 1], // containers vites:2
+  246: [8, 39, 2], // maze vites:2
+  247: [0, 28, 2], // zigzag vites:2
+  248: [11, 11, 2], // alley vites:1 eksik:10
+  249: [0, 17, 1], // loading vites:1 eksik:10
+  250: [0, 10, 2], // ferry vites:1 eksik:10
+  251: [11, 22, 1], // mixed vites:3
+  252: [7, 13, 2], // angled vites:2
+  253: [0, 17, 2], // parallel vites:2
+  254: [5, 16, 1], // station vites:1 eksik:10
+  255: [9, 13, 1], // alley vites:0 eksik:20
+  256: [1, 14, 1], // crossroads vites:2
+  257: [8, 13, 1], // garage vites:1 eksik:10
+  258: [7, 19, 1], // mixed vites:3
+  259: [6, 26, 2], // row vites:1 eksik:10
+  260: [10, 23, 1], // angled vites:1 eksik:20
+  261: [0, 18, 2], // barrels vites:0 eksik:20
+  262: [2, 16, 1], // farmyard vites:3
+  263: [9, 15, 1], // station vites:2
+  264: [5, 16, 3], // campsite vites:2
+  265: [10, 25, 1], // mixed vites:2
+  266: [6, 10, 1], // circle vites:2 eksik:10
+  267: [8, 37, 1], // row vites:2 eksik:10
+  268: [0, 21, 2], // barrels vites:0 eksik:30
+  269: [0, 16, 1], // farmyard vites:3
+  270: [9, 27, 2], // station vites:1 eksik:20
+  271: [4, 18, 1], // apron vites:3
+  272: [12, 32, 1], // garage vites:2 eksik:10
+  273: [8, 31, 1], // maze vites:1 eksik:20
+  274: [0, 16, 1], // loading vites:1 eksik:20
+  275: [7, 9, 1], // roundabout vites:2 eksik:10
+  276: [6, 26, 1], // spiral vites:2 eksik:10
+  277: [9, 35, 1], // row vites:2 eksik:10
+  278: [3, 16, 2], // apron vites:2 eksik:10
+  279: [9, 36, 1], // garage vites:2 eksik:10
+  280: [8, 32, 1], // maze vites:3
+  281: [0, 13, 2], // crossroads vites:1 eksik:20
+  282: [6, 23, 2], // deadend vites:1 eksik:20
+  283: [0, 13, 1], // roundabout vites:2 eksik:10
+  284: [6, 24, 2], // angled vites:1 eksik:20
+  285: [0, 11, 1], // driveway vites:1 eksik:20
+  286: [0, 28, 1], // courtyard vites:2 eksik:10
+  287: [10, 14, 1], // campsite vites:2 eksik:10
+  288: [4, 14, 1], // crossroads vites:2 eksik:10
+  289: [10, 20, 1], // deadend vites:2 eksik:10
+  290: [0, 11, 1], // circle vites:1 eksik:20
+  291: [0, 13, 2], // parallel vites:3
+  292: [0, 22, 1], // spiral vites:0 eksik:30
+  293: [10, 29, 1], // garage vites:2 eksik:10
+  294: [8, 17, 1], // station vites:2 eksik:10
+  295: [0, 13, 1], // crossroads vites:1 eksik:20
+  296: [11, 21, 1], // column vites:2 eksik:10
+  297: [8, 14, 1], // roundabout vites:2 eksik:10
+  298: [4, 13, 2], // parallel vites:3
+  299: [9, 39, 1], // maze vites:0 eksik:30
+  300: [9, 15, 2], // garage vites:2 eksik:10
 };

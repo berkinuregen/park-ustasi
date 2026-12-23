@@ -28,6 +28,27 @@ export function obbOverlap(a, b) {
   return true;
 }
 
+// Dışbükey çokgenler (köşe listesi) için ayırıcı eksen
+export function polyOverlap(pa, pb) {
+  for (const P of [pa, pb]) for (let i = 0; i < P.length; i++) {
+    const [x0, y0] = P[i], [x1, y1] = P[(i + 1) % P.length], ax = [y1 - y0, x0 - x1];
+    const [a0, a1] = project(pa, ax), [b0, b1] = project(pb, ax);
+    if (a1 <= b0 || b1 <= a0) return false;
+  }
+  return true;
+}
+
+export function circlePolyOverlap(cx, cy, r, P) {
+  let inside = true;
+  for (let i = 0; i < P.length; i++) {
+    const [x0, y0] = P[i], [x1, y1] = P[(i + 1) % P.length], ex = x1 - x0, ey = y1 - y0;
+    if (ex * (cy - y0) - ey * (cx - x0) < 0) inside = false; // köşeler saat yönünde (y aşağı)
+    const u = Math.max(0, Math.min(1, ((cx - x0) * ex + (cy - y0) * ey) / (ex * ex + ey * ey)));
+    if ((x0 + ex * u - cx) ** 2 + (y0 + ey * u - cy) ** 2 < r * r) return true;
+  }
+  return inside;
+}
+
 // Noktayı kutunun yerel koordinatına çevir
 export function toLocal(b, px, py) {
   const dx = px - b.x, dy = py - b.y, c = Math.cos(b.a), s = Math.sin(b.a);
